@@ -1,0 +1,71 @@
+:root,
+[data-theme='dark'] {
+  --bg: #0f1419;
+  --bg-radial: radial-gradient(circle at 50% 0%, #1a2431 0%, #0f1419 68%);
+  --surface: #161d26;
+  --surface-elevated: #1c2531;
+  --surface-subtle: #121820;
+  --border: rgba(238, 242, 247, 0.1);
+  --border-strong: rgba(238, 242, 247, 0.2);
+  --text: #eef2f7;
+  --text-muted: #9aa7b8;
+  --text-subtle: #6e7d91;
+  --accent: #d49a3a;
+  --accent-hover: #e3ab4d;
+  --accent-soft: rgba(212, 154, 58, 0.14);
+  --accent-ink: #11151b;
+  --secondary: #4f7cff;
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.13);
+  --warn: #f5b942;
+  --warn-bg: rgba(245, 185, 66, 0.14);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.14);
+  --badge-system: #94a3b8;
+  --badge-move: #60a5fa;
+  --badge-market: #a78bfa;
+  --badge-board: #2dd4bf;
+  --badge-cards: #fbbf24;
+  --badge-reaction: #f87171;
+  --badge-scoring: #34d399;
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.56);
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+[data-theme='light'] {
+  --bg: #f7f4ee;
+  --bg-radial: radial-gradient(circle at 50% 0%, #fcfaf6 0%, #f7f4ee 72%);
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f1ece2;
+  --border: #e3dcd0;
+  --border-strong: #cfc5b4;
+  --text: #181a1f;
+  --text-muted: #555c68;
+  --text-subtle: #7c838f;
+  --accent: #b57618;
+  --accent-hover: #9a6311;
+  --accent-soft: rgba(181, 118, 24, 0.11);
+  --accent-ink: #ffffff;
+  --secondary: #2f54eb;
+  --ok: #127c56;
+  --ok-bg: #eaf7f1;
+  --warn: #a66207;
+  --warn-bg: #fef5e7;
+  --danger: #b82c3a;
+  --danger-bg: #fdecef;
+  --badge-system: #475569;
+  --badge-move: #2563eb;
+  --badge-market: #7c3aed;
+  --badge-board: #0d9488;
+  --badge-cards: #d97706;
+  --badge-reaction: #dc2626;
+  --badge-scoring: #059669;
+  --shadow-sm: 0 1px 3px rgba(24, 26, 31, 0.06);
+  --shadow-md: 0 8px 22px rgba(24, 26, 31, 0.08);
+  --shadow-lg: 0 20px 48px rgba(24, 26, 31, 0.14);
+}

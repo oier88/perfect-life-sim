@@ -1,0 +1,667 @@
+{
+  "meta": {
+    "game": "Perfect Life",
+    "version": "1.3.2",
+    "language": "es-ES",
+    "unique_cards": 128,
+    "physical_cards": 154
+  },
+  "characters": {
+    "tradicional": {
+      "name": "El Tradicional",
+      "mechanic": "Ventaja: Los Hitos Hogar te cuestan 1 recurso menos. Debilidad: Si llegas a la Ronda 5 (45 años) sin ningún Hito Hogar, pierdes 2 de Salud Mental.",
+      "flavor": "Sabe regatear una hipoteca como nadie, pero si llega a los 45 sin escritura ante notario le da un parraque delante de sus padres."
+    },
+    "criptobro": {
+      "name": "El Criptobro",
+      "mechanic": "Ventaja: 1 vez por ronda puedes pagar 1 de Dinero y tirar un dado: 1–2 lo pierdes; 3–4 recuperas 1 de Dinero; 5–6 ganas 3 de Dinero. Debilidad: Al inicio de cada Evento negativo de Economía, pierdes 1 de Dinero extra.",
+      "flavor": "A veces multiplica su sueldo en un pelotazo de madrugada, y al día siguiente se arruina dos veces cada vez que tiembla el mercado."
+    },
+    "amigo_rata": {
+      "name": "El Amigo Rata",
+      "mechanic": "Ventaja: 1 vez por ronda puedes ignorar el pago de 1 de Dinero de un Evento o casilla del tablero. Debilidad: Entrar en cualquier Pacto te cuesta +1 de Tiempo Libre o +1 de Salud Mental extra.",
+      "flavor": "Se escaquea de pagar la cuenta con arte milenario, pero nadie firma un pacto con él si no compensa el marrón a base de paciencia."
+    },
+    "coach_linkedin": {
+      "name": "El Coach de LinkedIn",
+      "mechanic": "Ventaja: Empiezas con 5 cartas en mano y tu límite de mano base es 6. Debilidad: Si pasas la Fase de Cartas sin jugar ni descartar, pierdes 1 de Salud Mental.",
+      "flavor": "Tiene la agenda a rebosar de contactos y proyectos en marcha, pero si pasa un solo turno sin producir nada entra en crisis existencial."
+    },
+    "montanero": {
+      "name": "El Montañero",
+      "mechanic": "Ventaja: En rondas de envejecimiento (30, 40, 50 y 60 años), tira un dado: con 5–6 ignoras el -1 de Salud Física. Debilidad: Los Hitos de Nivel 2 que requieran Dinero te cuestan +1 de Dinero extra.",
+      "flavor": "Los años le rebotan entre senderos y barritas energéticas, pero cualquier capricho caro le sale por un ojo de la cara."
+    },
+    "influencer": {
+      "name": "La Influencer",
+      "mechanic": "Ventaja: Ganas +2 de Dinero al comprar un Hito de Vida (máximo 1 vez por ronda). Debilidad: Pierdes 1 de Salud Mental cada vez que recibes una Perrería o te rechazan un Pacto.",
+      "flavor": "Monetiza hasta comprarse un cepillo de dientes, pero un comentario tóxico o un plantón la mandan directa a desconectar de redes."
+    },
+    "funcionaria": {
+      "name": "La Funcionaria",
+      "mechanic": "Ventaja: Inmune a Eventos del Sistema que bloqueen casillas o te quiten Tiempo Libre. Debilidad: No puedes usar el Plan B de Puñalada trapera ni jugar cartas de dado de Economía.",
+      "flavor": "Desayuna a las once y sobrevive intacta a cualquier crisis, pero ni se la juega en chanchullos ni sabe apuñalar fuera de horario."
+    },
+    "hippie": {
+      "name": "La Hippie",
+      "mechanic": "Inicio: 0 de Dinero, 3 de Tiempo Libre, 3 de Salud Mental y 10 de Salud Física. Ventaja: Al comprar Hitos, puedes sustituir hasta 1 de Dinero de su coste por 1 de Tiempo Libre o 1 de Salud Mental. Debilidad: Empiezas la partida con 0 de Dinero.",
+      "flavor": "Arranca con la cuenta a cero, pero consigue casi todo en la vida a base de trueque, buen rollo y un contacto en la sierra."
+    },
+    "perroflauta": {
+      "name": "La Perroflauta",
+      "mechanic": "Ventaja: Al final de tu turno, si terminas con 0 de Dinero, robas 2 cartas en lugar de 1. Debilidad: No puedes comprar Plan de pensiones privado ni Fondo indexado.",
+      "flavor": "Alérgica a fondos indexados y planes de pensiones; cuanto más pelada está su cuenta, mejor se busca la vida."
+    },
+    "fiestera": {
+      "name": "La Fiestera",
+      "mechanic": "Inicio: 2 de Dinero, 2 de Tiempo Libre, 2 de Salud Mental y 8 de Salud Física. Ventaja: Si juegas una carta de Ocio y Salud o Relaciones en tu turno, ganas +1 de Tiempo Libre (máximo 1 vez por ronda). Debilidad: Empiezas con 8 de Salud Física.",
+      "flavor": "Saca horas de debajo de las piedras para cualquier sarao, aunque arranca la vida adulta con la espalda pidiendo la baja."
+    }
+  },
+  "secret_dreams": {
+    "rentista": {
+      "name": "El Rentista",
+      "mechanic": "Multiplicador: Dinero x2. Objetivo: +2 puntos si tienes al menos 3 Hitos de Vida.",
+      "flavor": "No quieres cambiar el mundo: solo cobrar el día uno sin madrugar y quejarte de los impuestos en la terraza."
+    },
+    "que_me_quiten_lo_bailao": {
+      "name": "Que me quiten lo bailao",
+      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +2 puntos si acabas con al menos 2 de Tiempo Libre más que de Dinero y mínimo 2 Hitos de Vida.",
+      "flavor": "La cuenta corriente da susto mirarla, pero tus anécdotas de los últimos veinte años no las compra ningún banco."
+    },
+    "paz_interior": {
+      "name": "Paz Interior",
+      "mechanic": "Multiplicador: Salud Mental x2. Objetivo: +2 puntos si acabas con al menos 8 de Salud Física y mínimo 1 Hito de Vida.",
+      "flavor": "Has silenciado todos los grupos de WhatsApp y dices que no a los planes sin inventarte una excusa médica."
+    },
+    "alma_libre": {
+      "name": "Alma Libre",
+      "badge": "3+",
+      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +3 puntos si terminas con 0 Pactos activos y mínimo 2 Hitos de Vida.",
+      "flavor": "Sin hipotecas conjuntas, sin dramas de socios y sin pactar dónde se cena el domingo."
+    },
+    "millonario_terapia": {
+      "name": "Millonario en Terapia",
+      "mechanic": "Multiplicador: Dinero x1,5 y Salud Mental x1,5. Objetivo: +6 puntos si acabas con al menos 4 de Dinero y 4 de Salud Mental.",
+      "flavor": "Tienes más pasta que un restaurante italiano y una psicóloga muy cara que te ayuda a no sentirte culpable por ello."
+    },
+    "nomada_digital": {
+      "name": "Nómada Digital",
+      "mechanic": "Multiplicador: Dinero x1,5 y Tiempo Libre x1,5. Objetivo: +6 puntos si acabas con al menos 4 de Dinero y 4 de Tiempo Libre.",
+      "flavor": "Respondes correos desde una cala con wifi dudoso mientras subes fotos del portátil junto a un café de especialidad."
+    },
+    "bohemio_feliz": {
+      "name": "Bohemio",
+      "mechanic": "Multiplicador: Tiempo Libre x1,5 y Salud Mental x1,5. Objetivo: +6 puntos si acabas con al menos 4 de Tiempo Libre y 4 de Salud Mental.",
+      "flavor": "Poco saldo, cero prisas y la agenda despejada para leer, pasear y llegar tarde a casi todo."
+    },
+    "eterna_juventud": {
+      "name": "Eterna Juventud",
+      "mechanic": "Multiplicador: Salud Física x2. Objetivo: +4 puntos si llegas a los 65 años con al menos 9 de Salud Física.",
+      "flavor": "A los sesenta y cinco sigues subiendo las escaleras de dos en dos mientras tus amigos comparan analíticas."
+    },
+    "coleccionista": {
+      "name": "Coleccionista de Logros",
+      "mechanic": "Multiplicador: Puntos de Hitos x1,5. Objetivo: +4 puntos con 3 Hitos de Vida, o +7 puntos con 4 Hitos.",
+      "flavor": "Tu vida es una lista de tareas con casillas marcadas: perro, piso, viaje, ascenso y foto para demostrarlo."
+    },
+    "equilibrista": {
+      "name": "El Equilibrista",
+      "mechanic": "Multiplicador: Tu recurso normal más bajo (Dinero, Tiempo Libre o Salud Mental) vale x3. Objetivo: +5 puntos si acabas con al menos 4 de Dinero, 4 de Tiempo Libre y 4 de Salud Mental.",
+      "flavor": "Ni rico agotado ni pobre iluminado: el milagro estadístico de llegar a la jubilación con todo en su sitio."
+    },
+    "senor_casa": {
+      "name": "Señor/a de su Casa",
+      "mechanic": "Multiplicador: Dinero x1,5 y +2 puntos extra por cada Hito Hogar. Objetivo: +3 puntos con 1 Hito Hogar, o +6 puntos con 2 o más.",
+      "flavor": "Has sobrevivido a reformas, derramas y notarías, pero nadie te vuelve a subir el alquiler jamás."
+    },
+    "vida_en_pareja": {
+      "name": "Compartir es vivir",
+      "badge": "3+",
+      "mechanic": "Multiplicador: Salud Mental x1,5 y Dinero x1,5. Objetivo: +4 puntos con al menos 1 Pacto activo de Nivel 1, o +6 puntos si es de Nivel 2.",
+      "flavor": "Has aguantado mudanzas, comidas familiares y montajes de IKEA sin apuñalar a nadie por la espalda."
+    }
+  },
+  "hitos": {
+    "perro_adoptado": {
+      "name": "Perro adoptado",
+      "mechanic": "Al comprarlo: +1 de Salud Mental. Pasivo: Tu umbral de Salud Física al jubilarte baja de 8 a 7.",
+      "flavor": "Te destroza el sofá y te saca a las siete con lluvia, pero te arregla la vida."
+    },
+    "huerto_urbano": {
+      "name": "Huerto urbano",
+      "mechanic": "Pasivo: 1 vez por ronda, si tienes menos de 10 de Salud Física, puedes descartar 1 carta para ganar +1 de Salud Física.",
+      "flavor": "Ochenta euros en tierra y macetas para cosechar dos tomates cherry al año."
+    },
+    "hacer_la_13_14": {
+      "name": "Hacer la 13-14",
+      "mechanic": "Pasivo: 1 vez por turno puedes repetir un dado de cualquier tirada tuya.",
+      "flavor": "Técnicamente no es ilegal, solo una interpretación muy creativa de la normativa."
+    },
+    "grupo_whatsapp": {
+      "name": "Grupo de WhatsApp que sí queda",
+      "mechanic": "Al comprarlo: robas 1 carta. Pasivo: +1 a tu límite de mano.",
+      "flavor": "Alguien propuso fecha, nadie puso excusas y aparecisteis todos. Un milagro moderno."
+    },
+    "amigos_sanos": {
+      "name": "Círculo de amigos sanos",
+      "mechanic": "Pasivo: 1 vez por turno, al jugar una carta de Relaciones ganas +1 de Salud Mental.",
+      "flavor": "Se alegran de tus logros, no te dan la turra y hasta te ayudan en las mudanzas."
+    },
+    "teletrabajo": {
+      "name": "Teletrabajo 100%",
+      "mechanic": "Al comprarlo: +1 de Tiempo Libre. Pasivo: 1 vez por turno, tu descarte para robar carta pasa de 2:1 a 1:1.",
+      "flavor": "Camisa planchada de cintura para arriba y pantalón de pijama desde 2020."
+    },
+    "fondo_indexado": {
+      "name": "Fondo indexado",
+      "mechanic": "Pasivo: Inmune a pérdidas de Dinero causadas por Eventos del Sistema.",
+      "flavor": "Lo abriste hace años y perdiste la contraseña; mejor estrategia financiera imposible."
+    },
+    "robot_aspirador": {
+      "name": "Robot aspirador",
+      "mechanic": "Al comprarlo: +1 de Tiempo Libre. Pasivo: 1 vez por turno, al jugar una carta de Vivienda ganas +1 de Tiempo Libre.",
+      "flavor": "Tiene nombre propio, se atasca con los cables y ya es uno más de la familia."
+    },
+    "gimnasio_constante": {
+      "name": "Gimnasio al que sí vas",
+      "mechanic": "Al comprarlo: +1 de Salud Física (si tienes menos de 10). Pasivo: No pagas costes de Salud Física en casillas del tablero.",
+      "flavor": "Por fin has dejado de pagar una cuota mensual solo para aliviar tu conciencia."
+    },
+    "gestor_confianza": {
+      "name": "Gestor de confianza",
+      "mechanic": "Al comprarlo: +1 de Dinero. Pasivo: Inmune a la casilla Hacienda; al caer en ella, ganas +1 de Dinero.",
+      "flavor": "El único ser humano capaz de descifrar una carta de Hacienda sin llorar."
+    },
+    "certificado_digital": {
+      "name": "Certificado digital",
+      "mechanic": "Al comprarlo: +1 de Salud Mental. Pasivo: 1 vez por turno, al jugar una carta de Contratos ganas +1 de Dinero.",
+      "flavor": "Tres citas previas y un reinicio, pero ya no pisas una ventanilla jamás."
+    },
+    "vecino_paquetes": {
+      "name": "Vecino que te recoge los paquetes",
+      "mechanic": "Al comprarlo: +1 de Tiempo Libre. Pasivo: 1 vez por ronda, al comprar un Hito de Vida robas 1 carta.",
+      "flavor": "Un héroe anónimo del descansillo que vale más que cualquier seguro de entrega."
+    },
+    "voluntariado": {
+      "name": "Voluntariado",
+      "mechanic": "Al comprarlo: robas 2 cartas. Pasivo: Nadie puede quitarte Salud Mental con cartas de Perrería.",
+      "flavor": "Haces algo bueno por el mundo y, de paso, relativizas tus dramas cotidianos."
+    },
+    "piso_propiedad": {
+      "name": "Piso en propiedad",
+      "mechanic": "Pasivo: Inmune a todos los ataques y Eventos del Sistema de Vivienda.",
+      "flavor": "Tuyo en treinta años, del banco hasta entonces, pero nadie te vuelve a echar."
+    },
+    "coche_familiar": {
+      "name": "Coche familiar",
+      "mechanic": "Pasivo: 1 vez por turno puedes sumar o restar 1 al resultado total de tu tirada de movimiento.",
+      "flavor": "Etiqueta ECO, maletero infinito y la certeza oficial de que ya eres adulto."
+    },
+    "ano_extranjero": {
+      "name": "Año en el extranjero",
+      "mechanic": "Al comprarlo: robas 2 cartas. Pasivo: Por cada Combo de 2 o 3 cartas que juegues, robas 1 carta extra.",
+      "flavor": "Volviste con acento dudoso y la obligación moral de sacar el tema en cada cena."
+    },
+    "plan_pensiones": {
+      "name": "Plan de pensiones privado",
+      "mechanic": "Al jubilarte: Antes de aplicar multiplicadores, puedes mover hasta 2 fichas entre Dinero, Tiempo Libre y Salud Mental.",
+      "flavor": "No confías ni un pelo en la hucha pública y has decidido cubrirte las espaldas."
+    },
+    "terapia_semanal": {
+      "name": "Terapia semanal",
+      "mechanic": "Al comprarlo: +2 de Salud Mental. Pasivo: Inmune a pérdidas de Salud Mental causadas por Eventos del Sistema.",
+      "flavor": "Cincuenta minutos a la semana para ordenar la cabeza y dejar de culpar a tus padres."
+    },
+    "furgoneta_camper": {
+      "name": "Furgoneta camperizada",
+      "mechanic": "Al comprarlo: +2 de Salud Mental. Pasivo: Inmune a Eventos del Sistema que quiten Tiempo Libre.",
+      "flavor": "Pagaste precio de apartamento para dormir en un colchón de espuma frente al mar."
+    },
+    "negocio_propio": {
+      "name": "Negocio propio",
+      "mechanic": "Al comprarlo: +2 de Dinero. Pasivo: Al jugar un Combo de Economía ganas +1 de Dinero adicional.",
+      "flavor": "Sin socios ni jefes: trabajas el doble, pero decides a qué hora entras en pánico."
+    },
+    "fisio_nomina": {
+      "name": "Fisio en nómina",
+      "mechanic": "Al comprarlo: +1 de Salud Física. Al jubilarte: Reduces en 1 punto tu penalización por Salud Física.",
+      "flavor": "Conoce tus contracturas por su nombre y ya tiene un bono fijo reservado para ti."
+    },
+    "jornada_4_dias": {
+      "name": "Jornada de 4 días",
+      "mechanic": "Al comprarlo: +2 de Tiempo Libre. Pasivo: Al jugar un Combo de Ocio y Salud ganas +1 de Tiempo Libre adicional.",
+      "flavor": "Los viernes han desaparecido de tu calendario y tus amigos te miran con envidia."
+    },
+    "hipoteca_tipo_fijo": {
+      "name": "Hipoteca a tipo fijo",
+      "mechanic": "Al comprarlo: +1 de Salud Mental. Pasivo: Inmune a Inflación galopante y cualquier Hito te cuesta 1 recurso menos.",
+      "flavor": "Firmaste al dos por ciento y ahora miras las noticias del Euríbor con una sonrisa."
+    },
+    "aprobar_oposiciones": {
+      "name": "Aprobar las oposiciones",
+      "mechanic": "Al comprarlo: +2 de Dinero. Pasivo: En cada ronda de envejecimiento (30, 40, 50 y 60 años) ganas +1 de Dinero.",
+      "flavor": "Tres años subrayando leyes a cambio de dormir tranquilo el resto de tu vida."
+    }
+  },
+  "system_events": {
+    "inflacion": {
+      "name": "Inflación galopante",
+      "mechanic": "Todas las compras de Hitos y pagos en Dinero del tablero cuestan +1 de Dinero extra esta ronda.",
+      "flavor": "El aceite de oliva cotiza como el oro y el café con leche ya requiere financiación."
+    },
+    "fondo_buitre": {
+      "name": "Fondo buitre en el barrio",
+      "mechanic": "Todos pierden 1 de Dinero o 1 de Salud Mental.",
+      "flavor": "Han comprado tu edificio entero para hacer pisos turísticos y te han subido el alquiler."
+    },
+    "inspeccion_masiva": {
+      "name": "Inspección masiva",
+      "mechanic": "Quien tenga más Dinero en mesa paga 2 de Dinero (en empate, pagan todos los empatados).",
+      "flavor": "Carta certificada de Hacienda a las ocho de la mañana. Se te corta el desayuno."
+    },
+    "ola_calor": {
+      "name": "Ola de calor de 45 grados",
+      "mechanic": "Quien no pague 1 de Dinero o 1 de Tiempo Libre pierde 1 de Salud Física.",
+      "flavor": "El asfalto se derrite y poner el aire acondicionado cuesta lo mismo que unas vacaciones."
+    },
+    "boda_primo": {
+      "name": "Boda de un primo segundo",
+      "mechanic": "Todos pierden 1 de Dinero y 1 de Tiempo Libre.",
+      "flavor": "No lo ves desde la comunión, pero el cubierto son ciento ochenta euros y el sábado entero."
+    },
+    "caida_servidores": {
+      "name": "Caída de servidores",
+      "mechanic": "Nadie puede usar los intercambios de casillas de Economía esta ronda (solo Plan B).",
+      "flavor": "Se ha caído la red de la oficina y nadie sabe trabajar si no le carga el correo."
+    },
+    "gastroenteritis": {
+      "name": "Contagio de gastroenteritis",
+      "mechanic": "Nadie puede recuperar Salud Física esta ronda (ni en casillas ni con cartas).",
+      "flavor": "Alguien trajo un virus a la comida del domingo y ahora vivís a base de arroz blanco."
+    },
+    "derrama": {
+      "name": "Derrama en la comunidad",
+      "mechanic": "Todos pagan 2 fichas (primero Dinero; lo que falte, Salud Mental). Quien no llegue a 2, descarta 1 carta.",
+      "flavor": "Hay que cambiar la bajante y el ascensor justo el mes que ibas a ahorrar."
+    },
+    "apagon_redes": {
+      "name": "Apagón de redes sociales",
+      "mechanic": "Todos ganan +1 de Salud Mental. Nadie puede jugar cartas de Perrería esta ronda.",
+      "flavor": "Cinco horas sin internet y de repente has vuelto a leer libros y hablar con humanos."
+    },
+    "puente_mayo": {
+      "name": "Puente de mayo",
+      "mechanic": "Todos ganan +1 de Tiempo Libre al empezar la ronda.",
+      "flavor": "Cuatro días libres de golpe y medio país intentando salir por la misma autovía."
+    },
+    "devolucion_hacienda": {
+      "name": "Devolución de Hacienda",
+      "mechanic": "Todos ganan +1 de Dinero (quien tenga menos Dinero en mesa gana +2).",
+      "flavor": "Te ha salido a devolver; no es dinero gratis, pero se celebra como si lo fuera."
+    },
+    "black_friday": {
+      "name": "Black Friday",
+      "mechanic": "Todos los Hitos del Mercado cuestan 1 recurso menos esta ronda (acumulable al caer exacto en Casilla 1).",
+      "flavor": "No necesitabas nada, pero con un treinta por ciento de descuento sería absurdo no comprar."
+    },
+    "huelga_transporte": {
+      "name": "Calle cortada por obras",
+      "mechanic": "Te mueves con un dado, salvo que pagues 1 de Dinero o 1 de Tiempo Libre para tirar dos dados.",
+      "flavor": "Han levantado toda la acera de tu portal; salir de casa hoy requiere rodear medio barrio."
+    },
+    "reforma_legal": {
+      "name": "Reforma legal",
+      "mechanic": "No se pueden proponer nuevos Pactos esta ronda, pero los Pactos activos dan +1 recurso extra.",
+      "flavor": "Nadie entiende la nueva ley, pero a los que ya tenían el papel firmado les ha salido redonda."
+    },
+    "crisis_existencial": {
+      "name": "Crisis existencial colectiva",
+      "mechanic": "Todos pasan 1 carta de su mano al jugador de su izquierda y pierden 1 de Salud Mental.",
+      "flavor": "Domingo por la tarde, cielo gris y la duda repentina de si has elegido bien tu vida."
+    },
+    "burocracia_infernal": {
+      "name": "Burocracia infernal",
+      "mechanic": "Todos pierden 1 de Tiempo Libre o pagan 1 de Dinero.",
+      "flavor": "Te falta una fotocopia compulsada y la cita previa más cercana es en noviembre."
+    }
+  },
+  "main_deck": {
+    "startup_garaje": {
+      "name": "Startup en el garaje",
+      "mechanic": "Coste compartido: 1 de Tiempo Libre y 1 de Salud Mental. Renta: +1 de Dinero (Nivel 1) / +2 de Dinero (Nivel 2).",
+      "flavor": "Un PowerPoint, café barato y la promesa de jubilaros en tres años."
+    },
+    "matrimonio": {
+      "name": "Matrimonio",
+      "mechanic": "Coste compartido: 1 de Dinero y 1 de Tiempo Libre. Renta: +1 de Salud Mental (Nivel 1) / +2 de Salud Mental (Nivel 2).",
+      "flavor": "Unir cuentas, repartir suegros y discutir por el termostato hasta que la muerte os separe."
+    },
+    "viaje_colegas": {
+      "name": "Viaje de colegas",
+      "mechanic": "Coste compartido: 1 de Dinero y 1 de Salud Mental. Renta: +1 de Tiempo Libre (Nivel 1) / +2 de Tiempo Libre (Nivel 2).",
+      "flavor": "Tres meses cuadrando fechas en un Excel para acabar improvisando todo en el aeropuerto."
+    },
+    "punalada_trapera": {
+      "name": "Puñalada trapera",
+      "mechanic": "Nivel 1: Expulsas a tu socio y te quedas su beneficio. Nivel 2: Le expulsas, sigues solo en Nivel 1 y le robas 2 recursos. Plan B (sin Pactos): robas la renta de esta ronda de un Pacto ajeno.",
+      "flavor": "Nada personal, son solo negocios… y que ya no me hacías falta para cobrar."
+    },
+    "abogado_picapleitos": {
+      "name": "Abogado picapleitos",
+      "mechanic": "Reacción: Anula una Puñalada trapera contra ti y se la devuelves al traidor. Plan B (tu turno): Ignoras el Evento del Sistema de esta ronda y ganas +1 de Dinero.",
+      "variants": [
+        {
+          "name": "Abogado picapleitos",
+          "copies": 2,
+          "flavor": "Cobra por minuto, lleva maletín de piel y disfruta buscando defectos de forma."
+        },
+        {
+          "name": "Letra pequeña del contrato",
+          "copies": 1,
+          "flavor": "Cláusula cuarenta y siete, párrafo cuarto, cuerpo seis: ahí estaba la trampa."
+        },
+        {
+          "name": "Cuñado que estudió Derecho",
+          "copies": 1,
+          "flavor": "No ejerció nunca, pero en la sobremesa te redacta un burofax que da miedo."
+        }
+      ]
+    },
+    "herencia_tia": {
+      "name": "Herencia de la tía abuela",
+      "mechanic": "Ganas +3 de Dinero.",
+      "flavor": "No la veías desde tu comunión, pero siempre decía que eras su sobrino favorito."
+    },
+    "paga_verano": {
+      "name": "Paga extra de verano",
+      "mechanic": "Ganas +2 de Dinero.",
+      "flavor": "Entra el día veinticinco y para el veintisiete ya te la has gastado en vuelos."
+    },
+    "paga_navidad": {
+      "name": "Paga extra de Navidad",
+      "mechanic": "Ganas +2 de Dinero.",
+      "flavor": "Llega justo a tiempo para financiar cenas de empresa, regalos y el décimo del trabajo."
+    },
+    "sobrino_enchufado": {
+      "name": "Sobrino enchufado",
+      "mechanic": "Si hay alguna Startup en el garaje en mesa, ganas +2 de Dinero; si no, ganas +1 de Dinero.",
+      "flavor": "Entró sin entrevista, cobra más que tú y nadie sabe muy bien qué hace en la oficina."
+    },
+    "chollo_wallapop": {
+      "name": "Chollo en Wallapop",
+      "mechanic": "Puedes comprar 1 Hito visible del Mercado ahora mismo (si no tienes ya 4), o ganar +1 de Dinero.",
+      "flavor": "«Solo usado una vez, precio algo negociable». Lo compras antes de que se lo lleve otro."
+    },
+    "vender_vinted": {
+      "name": "Vender ropa en Vinted",
+      "mechanic": "Descarta 1 carta de tu mano para ganar +2 de Dinero; si no descartas, ganas +1 de Dinero.",
+      "flavor": "Regatear dos euros por una chaqueta de 2016 y acabar empaquetándola en una caja de cereales."
+    },
+    "subvencion_europea": {
+      "name": "Subvención europea",
+      "mechanic": "Ganas +2 de Dinero y +1 de Tiempo Libre, pero pierdes 1 de Salud Mental.",
+      "flavor": "Dinero fresco tras rellenar cuarenta anexos en una web que solo funciona con Java."
+    },
+    "cripto_pelotazo": {
+      "name": "Cripto-pelotazo",
+      "mechanic": "Tira un dado: 1–2 pierdes 1 de Dinero; 3–4 ganas +2 de Dinero; 5–6 ganas +4 de Dinero.",
+      "flavor": "Invertiste en una moneda que recomendó tu cuñado y contra todo pronóstico está subiendo."
+    },
+    "factura_luz": {
+      "name": "Factura de la luz en ola de frío",
+      "mechanic": "Un rival paga 2 fichas (primero Dinero; lo que falte, Salud Mental). Si no llega a 2, conserva sus fichas y pierde 1 de Salud Física.",
+      "flavor": "Pusiste la calefacción media hora en hora punta y ya necesitas un préstamo personal."
+    },
+    "cena_escote": {
+      "name": "Cena a escote",
+      "mechanic": "Un rival te da 1 de Dinero. Si tiene 0 de Dinero, pierde 1 de Salud Mental.",
+      "flavor": "Él pidió chuletón y vino reserva, pero al llegar la cuenta propuso dividir entre todos."
+    },
+    "multa_aparcamiento": {
+      "name": "Multa por aparcamiento",
+      "mechanic": "Un rival pierde 1 de Dinero y 1 de Tiempo Libre.",
+      "flavor": "«Son solo cinco minutos en doble fila», dijo justo antes de que apareciera la grúa."
+    },
+    "principe_nigeriano": {
+      "name": "El príncipe nigeriano",
+      "mechanic": "Un rival tira un dado: 1–4 pierde 2 de Dinero; 5–6 no pica y roba 1 carta.",
+      "flavor": "Solo necesitaba una pequeña transferencia para desbloquear su fortuna millonaria."
+    },
+    "paralela_hacienda": {
+      "name": "Paralela de Hacienda",
+      "mechanic": "El rival con más Dinero en mesa pierde 2 de Dinero.",
+      "flavor": "Hacienda ha revisado tu declaración de hace tres años y discrepa con tu optimismo."
+    },
+    "primo_lejano": {
+      "name": "Primo lejano",
+      "mechanic": "Reacción: Cuando un rival vaya a ganar 2 o más de Dinero con una carta de Economía, te quedas 1 (o 2 si iba a ganar 3 o más).",
+      "flavor": "Llevaba diez años sin escribirte, pero se ha enterado de que te va bien y necesita un favor."
+    },
+    "dinero_en_b": {
+      "name": "Dinero en B",
+      "mechanic": "Reacción: Anula cualquier Perrería o Evento de Economía que te haga perder Dinero.",
+      "flavor": "Un sobre discretamente guardado bajo el colchón, lejos de miradas indiscretas."
+    },
+    "piso_luz_natural": {
+      "name": "Piso con luz natural",
+      "mechanic": "Ganas +2 de Salud Mental.",
+      "flavor": "Por fin no necesitas encender la lámpara del salón a las dos de la tarde."
+    },
+    "vivir_5_min": {
+      "name": "Vivir a 5 minutos del curro",
+      "mechanic": "Ganas +2 de Tiempo Libre.",
+      "flavor": "Te levantas media hora más tarde y llegas antes que los que madrugan."
+    },
+    "colchon_visco": {
+      "name": "Colchón viscoelástico",
+      "mechanic": "Ganas +1 de Salud Física y +1 de Salud Mental.",
+      "flavor": "Te costó un riñón, pero ahora te levantas sin sonar como una bolsa de patatas."
+    },
+    "casero_bueno": {
+      "name": "Casero que no sube el alquiler",
+      "mechanic": "Ganas +1 de Dinero y +1 de Salud Mental.",
+      "flavor": "Una especie en peligro de extinción que hay que cuidar como a un familiar."
+    },
+    "mudanza_pagada": {
+      "name": "Mudanza pagada",
+      "mechanic": "Ganas +1 de Tiempo Libre, +1 de Salud Mental y robas 1 carta.",
+      "flavor": "Otros cargan con el sofá por las escaleras mientras tú señalas dónde va cada caja."
+    },
+    "reforma_expres": {
+      "name": "Reforma exprés",
+      "mechanic": "Tira un dado: 1–2 pierdes 1 de Tiempo Libre; 3–4 ganas +2 de Salud Mental; 5–6 ganas +2 de Salud Mental y +1 de Dinero.",
+      "flavor": "«En una semana está listo», prometió el albañil hace tres meses."
+    },
+    "vecino_taladro": {
+      "name": "Vecino con taladro a las 8:00",
+      "mechanic": "Un rival pierde 2 de Salud Mental (si tiene menos, paga lo que tenga y el resto en Tiempo Libre).",
+      "flavor": "Un sábado cualquiera, pared con pared y con una obra misteriosa que nunca acaba."
+    },
+    "mudanza_colega": {
+      "name": "Mudanza de un colega en domingo",
+      "mechanic": "Un rival pierde 2 de Tiempo Libre (si tiene menos, paga lo que tenga y el resto en Salud Física).",
+      "flavor": "Un quinto sin ascensor, cajas llenas de libros y la promesa de una pizza tibia."
+    },
+    "mueble_ikea": {
+      "name": "Mueble de IKEA sin instrucciones",
+      "mechanic": "Un rival pierde 1 de Tiempo Libre y 1 de Salud Mental.",
+      "flavor": "Sobran tres tornillos, la puerta cierra torcida y la paciencia pende de un hilo."
+    },
+    "subida_alquiler": {
+      "name": "Subida abusiva del alquiler",
+      "mechanic": "Un rival pierde 1 de Dinero y 1 de Salud Mental.",
+      "flavor": "«Está por debajo de mercado», te dice mientras te enseña un zulo sin ventanas."
+    },
+    "gotera_casa": {
+      "name": "Gotera en casa",
+      "mechanic": "Un rival tira un dado: 1–4 pierde 1 de Dinero y 1 de Salud Mental; 5–6 lo cubre el seguro y roba 1 carta.",
+      "flavor": "El techo gotea justo encima del sofá y el vecino de arriba jura que él no tiene nada."
+    },
+    "tapones_oidos": {
+      "name": "Tapones para los oídos",
+      "mechanic": "Reacción: Anula una Perrería o Evento de Vivienda contra ti.",
+      "flavor": "Dos trozos de espuma que valen más que una insonorización de diez mil euros."
+    },
+    "seguro_hogar": {
+      "name": "Seguro del hogar",
+      "mechanic": "Reacción: Anula una Perrería o Evento de Vivienda contra ti y ganas +1 de Dinero.",
+      "flavor": "Pagas todo el año solo para disfrutar el día que por fin te cubren algo."
+    },
+    "casa_padres": {
+      "name": "Volverse a casa de los padres",
+      "mechanic": "Reacción: Rebota una Perrería de Vivienda (la sufre quien te la lanzó).",
+      "flavor": "Pierdes dignidad, pero te ahorras el alquiler y hay croquetas caseras en la nevera."
+    },
+    "domingo_sin_planes": {
+      "name": "Domingo sin planes",
+      "mechanic": "Ganas +2 de Tiempo Libre.",
+      "flavor": "Ni comidas familiares ni recados: manta, sofá y cero obligaciones hasta el lunes."
+    },
+    "gim_bros": {
+      "name": "Gim bros",
+      "mechanic": "Elige a otro jugador: ambos ganáis +1 de Salud Física y tú ganas +1 de Salud Mental.",
+      "flavor": "Os animáis a gritos levantando pesas y luego os felicita el espejo del vestuario."
+    },
+    "acoplado_viaje": {
+      "name": "Acoplado de última hora",
+      "mechanic": "Si hay algún Viaje de colegas en mesa, ganas +2 de Tiempo Libre; si no, ganas +1 de Tiempo Libre.",
+      "flavor": "No organizó nada, no pagó el coche, pero siempre encuentra hueco en el apartamento."
+    },
+    "festival_verano": {
+      "name": "Festival de verano",
+      "mechanic": "Ganas +2 de Tiempo Libre y +1 de Salud Mental, pero pierdes 1 de Salud Física.",
+      "flavor": "Tres días a base de bocadillos recalentados, polvo y pulseras que no te quitas."
+    },
+    "analitica_perfecta": {
+      "name": "Analítica perfecta",
+      "mechanic": "Recuperas +2 de Salud Física.",
+      "flavor": "Colesterol en orden y hierro perfecto; no sabes cómo, pero te sientes inmortal."
+    },
+    "escapada_rural": {
+      "name": "Escapada rural",
+      "mechanic": "Ganas +1 de Tiempo Libre y +1 de Salud Física.",
+      "flavor": "Casa de piedra, chimenea y dos días fingiendo que podrías vivir en el campo."
+    },
+    "baja_medica": {
+      "name": "Baja médica justificada",
+      "mechanic": "Ganas +1 de Tiempo Libre, +1 de Salud Física y robas 1 carta.",
+      "flavor": "El médico te manda reposo absoluto y por primera vez en años le haces caso."
+    },
+    "deporte_riesgo": {
+      "name": "Deporte de riesgo",
+      "mechanic": "Tira un dado: 1–2 pierdes 1 de Salud Física; 3–4 ganas +2 de Tiempo Libre; 5–6 ganas +2 de Tiempo Libre y +1 de Salud Física.",
+      "flavor": "Has pagado por tirarte desde un puente solo para sentirte vivo un domingo."
+    },
+    "resaca_dos_dias": {
+      "name": "Resaca de dos días",
+      "mechanic": "Un rival pierde 1 de Tiempo Libre y 1 de Salud Física.",
+      "flavor": "A partir de los treinta, tres cañas un viernes te hipotecan todo el fin de semana."
+    },
+    "lumbalgia": {
+      "name": "Lumbalgia por estornudar",
+      "mechanic": "Un rival pierde 1 de Salud Física y 1 de Salud Mental.",
+      "flavor": "Un simple estornudo mal dado y pasas tres días caminando como una escuadra."
+    },
+    "vuelo_overbooking": {
+      "name": "Vuelo cancelado por overbooking",
+      "mechanic": "Un rival pierde 2 de Tiempo Libre (si tiene menos, paga lo que tenga y el resto en Salud Mental).",
+      "flavor": "Seis horas en la puerta de embarque a cambio de un vale de cinco euros para un sándwich."
+    },
+    "buffet_libre": {
+      "name": "Intoxicación en el buffet libre",
+      "mechanic": "Un rival tira un dado: 1–4 pierde 1 de Salud Física y 1 de Tiempo Libre; 5–6 no le afecta y roba 1 carta.",
+      "flavor": "La ensaladilla llevaba desde las once al sol, pero decidiste confiar en tu estómago."
+    },
+    "ibuprofeno_600": {
+      "name": "Ibuprofeno de 600",
+      "mechanic": "Reacción: Anula cualquier Perrería o Evento de Ocio y Salud que te haga perder Salud Física o Tiempo Libre.",
+      "flavor": "El pilar silencioso que sostiene la productividad adulta en este país."
+    },
+    "seguro_cancelacion": {
+      "name": "Seguro de cancelación",
+      "mechanic": "Reacción: Anula una Perrería o Evento de Ocio y Salud contra ti y ganas +1 de Dinero.",
+      "flavor": "Por una vez en la vida te alegras de haber marcado la casilla extra al pagar."
+    },
+    "contagiar_catarro": {
+      "name": "Contagiar el catarro",
+      "mechanic": "Reacción: Rebota una Perrería de Ocio y Salud (la sufre quien te la lanzó).",
+      "flavor": "Si yo voy a pasar la semana con pañuelos y fiebre, que al menos no sea solo."
+    },
+    "amistad_verdad": {
+      "name": "Amistad de las de verdad",
+      "mechanic": "Ganas +2 de Salud Mental.",
+      "flavor": "Pasáis meses sin veros, pero en cinco minutos estáis arreglando el mundo como siempre."
+    },
+    "amante_secreta": {
+      "name": "Amante secreta",
+      "mechanic": "Si hay un Matrimonio en mesa, ganas +2 de Salud Mental y los casados (excepto tú) pierden 1 de Salud Mental; si no, ganas +1 de Salud Mental.",
+      "flavor": "Adrenalina pura para ti y una crisis nerviosa silenciosa en las cenas de parejas."
+    },
+    "tarde_canas": {
+      "name": "Tarde de cañas que se alarga",
+      "mechanic": "Ganas +1 de Salud Mental y +1 de Tiempo Libre.",
+      "flavor": "Quedasteis para tomar una rápida y acabasteis cenando bravas a las once de la noche."
+    },
+    "comida_padres_tapers": {
+      "name": "Comida en casa de los padres",
+      "mechanic": "Ganas +1 de Dinero y +1 de Salud Física.",
+      "flavor": "Sales con el estómago lleno y seis tápers de croquetas que te salvan la semana."
+    },
+    "amigo_furgoneta": {
+      "name": "Amigo con furgoneta",
+      "mechanic": "Ganas +1 de Dinero y +1 de Tiempo Libre.",
+      "flavor": "Un contacto de oro que te ahorra el porte cada vez que compras un mueble."
+    },
+    "desahogo_terapeutico": {
+      "name": "Desahogo terapéutico",
+      "mechanic": "Ganas +1 de Salud Mental y robas 2 cartas.",
+      "flavor": "Dos horas soltando todo lo que llevabas dentro y sales ligero como una pluma."
+    },
+    "cita_tinder": {
+      "name": "Cita Tinder",
+      "mechanic": "Tira un dado: 1–2 pierdes 1 de Salud Mental; 3–4 ganas +2 de Salud Mental; 5–6 ganas +2 de Salud Mental y +1 de Tiempo Libre.",
+      "flavor": "En las fotos parecía otra persona, pero al menos la conversación puede salvar la noche."
+    },
+    "metemierda": {
+      "name": "Metemierda",
+      "mechanic": "Elige un Pacto activo: en la próxima Fase del Sistema sus miembros (excepto tú) no cobran esa renta; si no hay ninguno, un rival pierde 1 carta al azar.",
+      "flavor": "Un comentario inocente en el grupo equivocado y ya tienes a los socios sin hablarse."
+    },
+    "audio_whatsapp": {
+      "name": "Audio de WhatsApp de 8 minutos",
+      "mechanic": "Un rival pierde 1 de Tiempo Libre y 1 de Salud Mental.",
+      "flavor": "Empieza con «te lo resumo rápido» y acaba narrándote su semana minuto a minuto."
+    },
+    "regalo_conjunto": {
+      "name": "Te meten en el grupo del regalo conjunto",
+      "mechanic": "Un rival pierde 1 de Dinero y 1 de Salud Mental.",
+      "flavor": "No conoces al cumpleañero, pero ya te toca poner treinta euros y firmar la tarjeta."
+    },
+    "cena_nochebuena": {
+      "name": "Cena de Nochebuena con el cuñado",
+      "mechanic": "Un rival pierde 2 de Salud Mental. Si tiene menos de 2, conserva su Salud Mental y pierde 1 de Salud Física.",
+      "flavor": "Aún no han sacado los langostinos y ya te está explicando cómo arreglar la economía."
+    },
+    "despedida_ibiza": {
+      "name": "Despedida de soltero en Ibiza",
+      "mechanic": "Un rival tira un dado: 1–4 pierde 1 de Dinero y 1 de Tiempo Libre; 5–6 no va y roba 1 carta.",
+      "flavor": "Vuelos imposibles, disfraz ridículo y un presupuesto digno de una hipoteca."
+    },
+    "hacer_ghosting": {
+      "name": "Hacer ghosting",
+      "mechanic": "Reacción: Anula cualquier Perrería o Evento de Relaciones contra ti.",
+      "flavor": "Clavas el doble check azul, archivas el chat y finges que te has mudado de país."
+    },
+    "limites_sanos": {
+      "name": "Poner límites sanos",
+      "mechanic": "Reacción: Anula una Perrería o Evento de Relaciones contra ti y ganas +1 de Salud Mental.",
+      "flavor": "Has dicho «no me apetece» sin dar explicaciones y el mundo no se ha acabado."
+    },
+    "finde_trabajo": {
+      "name": "Es que justo ese finde trabajo",
+      "mechanic": "Reacción: Rebota una Perrería de Relaciones (la sufre quien te la lanzó).",
+      "flavor": "La excusa laboral universal: nadie puede discutirla y te salva el domingo."
+    }
+  }
+}
