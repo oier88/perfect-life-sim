@@ -1355,3 +1355,284 @@ body {
     color: var(--accent);
   }
 }
+
+/* ---------- CardView (.play-card) & DecisionModal (.play-modal) Compatibility Styles ---------- */
+.mobile-only-bar {
+  display: none !important;
+}
+
+.age-step-sub {
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0.8;
+  margin-left: 3px;
+}
+
+.dice-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+}
+
+.spotlight-box.step-paused {
+  border-left-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.spotlight-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.spotlight-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+}
+
+/* 63:88 Proportioned Playing Cards emitted by CardView.ts */
+.hand-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.play-card {
+  width: 178px;
+  min-height: 248px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-elevated);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+  user-select: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.play-card.selectable {
+  cursor: pointer;
+}
+
+.play-card.selectable:hover {
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-md);
+}
+
+.play-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md);
+  transform: translateY(-7px);
+}
+
+.play-card.combo-compatible {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 2px var(--ok-bg);
+}
+
+.play-card.unplayable {
+  opacity: 0.45;
+}
+
+.play-card-banner {
+  padding: 6px 9px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.play-card-banner-block,
+.play-card-banner-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.blk-banner-contratos { background: #3b5998; }
+.blk-banner-economia { background: #b7791f; }
+.blk-banner-vivienda { background: #0f766e; }
+.blk-banner-ocio_salud { background: #15803d; }
+.blk-banner-relaciones { background: #9d174d; }
+
+.blk-card-contratos { border-top-color: #3b5998; }
+.blk-card-economia { border-top-color: #b7791f; }
+.blk-card-vivienda { border-top-color: #0f766e; }
+.blk-card-ocio_salud { border-top-color: #15803d; }
+.blk-card-relaciones { border-top-color: #9d174d; }
+
+.play-card-inner {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.play-card-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.play-card-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.play-card-mechanic {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+.play-card-flavor {
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  font-style: italic;
+  font-size: 10px;
+  line-height: 1.32;
+  color: var(--text-subtle);
+}
+
+.card-zoom-modal .play-card {
+  width: 100%;
+  min-height: 360px;
+  border: none;
+  border-radius: 0;
+}
+
+.card-zoom-modal .play-card-title { font-size: 17px; }
+.card-zoom-modal .play-card-mechanic { font-size: 13.5px; padding: 10px 12px; }
+.card-zoom-modal .play-card-flavor { font-size: 12px; }
+
+/* DecisionModal (.play-modal-backdrop, .play-modal, .action-panel) */
+.play-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 11, 16, 0.74);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 110;
+}
+
+.play-modal {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 16px;
+  max-width: 740px;
+  width: 100%;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 20px;
+  box-shadow: var(--shadow-lg);
+}
+
+.play-modal.urgent {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+
+.action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.action-panel.reaction-urgent {
+  border-left: 4px solid var(--danger);
+  padding-left: 10px;
+}
+
+.action-panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.card-context-banner {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.rebound-chain-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rival-choice-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.rival-choice-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+@media (max-width: 768px) {
+  .mobile-only-bar {
+    display: flex !important;
+  }
+  .play-card {
+    width: calc(50% - 6px);
+    min-width: 148px;
+    min-height: 224px;
+  }
+}

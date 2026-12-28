@@ -1224,14 +1224,25 @@ function renderActiveTabletop(
     }
 
     <div class="tabletop-container">
+      ${playState.errorMessage ? `<div class="alert alert-danger">${escapeHtml(playState.errorMessage)}</div>` : ''}
       ${finalScoresHtml}
+      ${inlineDecisionHtml}
+      ${
+        isCardPhase && playState.mobileTab !== 'hand'
+          ? `
+            <div class="decision-bar mobile-only-bar" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <strong style="font-size:13px;">Es tu Fase de Cartas</strong>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-mobile-goto-hand">Ir a Mi Mano (${human.hand.length})</button>
+            </div>
+          `
+          : ''
+      }
 
       <section class="rivals-strip ${clsRivals}" aria-label="Rivales">
         ${rivalsHtml}
       </section>
 
       <section class="${clsTable}" style="display:flex; flex-direction:column; gap:12px;">
-        ${inlineDecisionHtml}
         ${renderPerimeterBoard(snapshot, texts)}
       </section>
 
@@ -1343,6 +1354,7 @@ function renderActiveTabletop(
     ${playState.inspectHitoId !== null ? renderHitoDetailModal(data, playState.inspectHitoId, texts) : ''}
     ${playState.inspectOwnChar ? renderOwnCharacterModal(human, texts) : ''}
     ${playState.showHostPlayersModal && isHost ? renderHostPlayersModal(playState.lobbyState!) : ''}
+    <div id="play-modal-host"></div>
 
     <nav class="mobile-bottom-nav" aria-label="Navegación móvil">
       <button type="button" class="mobile-nav-btn ${playState.mobileTab === 'table' ? 'active' : ''}" data-mobile-tab="table">Mesa</button>
@@ -1402,7 +1414,7 @@ function renderActiveTabletop(
   });
 
   // Step-by-step button & Spacebar
-  const stepBtn = container.querySelector<HTMLButtonElement>('#btn-step-next');
+  const stepBtn = container.querySelector<HTMLButtonElement>('#btn-next-step');
   if (stepBtn && waitingForStep) {
     stepBtn.addEventListener('click', () => {
       playState.session?.advanceStep();
@@ -1450,11 +1462,18 @@ function renderActiveTabletop(
     });
   });
 
+  // Mobile quick jump to Hand during Card Phase
+  container.querySelector('#btn-mobile-goto-hand')?.addEventListener('click', () => {
+    playState.mobileTab = 'hand';
+    playState.logDrawerOpen = false;
+    rerender();
+  });
+
   // Card zoom
-  container.querySelectorAll<HTMLButtonElement>('[data-zoom-card-uid]').forEach((btn) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-zoom-uid]').forEach((btn) => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const uid = btn.dataset.zoomCardUid!;
+      const uid = btn.dataset.zoomUid!;
       const found = human.hand.find((c) => c.uid === uid) ?? null;
       playState.zoomCard = found;
       rerender();
@@ -1593,9 +1612,19 @@ function renderActiveTabletop(
 
   // Modal decisions (draft, market, board, reactions, etc.)
   if (pendingDecision && isModalDecision(pendingDecision)) {
-    mountDecisionModal(container, state, pendingDecision, texts, (answer) => {
-      resolveDecision(playState, answer);
-    });
+    const modalHost = container.querySelector<HTMLElement>('#play-modal-host');
+    if (modalHost) {
+      mountDecisionModal(
+        modalHost,
+        state,
+        pendingDecision,
+        texts,
+        (answer) => {
+          resolveDecision(playState, answer);
+        },
+        snapshot.playerHandCounts,
+      );
+    }
   }
 }
 

@@ -21,6 +21,7 @@ import {
 import { evaluatePlayerScore, getPlayerSfThreshold } from '../../engine/scoring';
 import {
   escapeHtml,
+  renderDreamCard,
   renderHitoCard,
   renderPawnDot,
   renderPlayingCard,
@@ -34,6 +35,7 @@ export type ResolveDecisionFn = <K extends DecisionRequest['kind']>(
 
 export function isModalDecision(req: DecisionRequest): boolean {
   return (
+    req.kind === 'draft_dream' ||
     req.kind === 'event_shield' ||
     req.kind === 'perreria_shield' ||
     req.kind === 'primo_lejano' ||
@@ -343,7 +345,9 @@ export function mountDecisionModal(
   req: DecisionRequest,
   texts: CardTextsData | null,
   resolve: ResolveDecisionFn,
+  playerHandCounts?: Record<number, number>,
 ): void {
+  void playerHandCounts;
   const urgent =
     req.kind === 'perreria_shield' ||
     req.kind === 'event_shield' ||
@@ -352,7 +356,26 @@ export function mountDecisionModal(
 
   let bodyHtml = '';
 
-  if (req.kind === 'perreria_shield') {
+  if (req.kind === 'draft_dream') {
+    const charEntry = texts?.characters?.[req.player.character.id];
+    bodyHtml = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <h3 style="margin:0; font-family:var(--font-display); font-size:21px;">Draft inicial — Elige tu Sueño Secreto</h3>
+        <span class="badge badge-accent">${escapeHtml(req.player.label)}</span>
+      </div>
+      <div class="modal-card-context" style="margin-bottom:12px;">
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:2px;">Tu Personaje asignado</div>
+        <strong style="font-size:15px;">${escapeHtml(req.player.character.name)}</strong>
+        ${charEntry ? `<div style="font-size:12px; margin-top:4px; line-height:1.4;">${escapeHtml(charEntry.mechanic)}</div>` : ''}
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin:0 0 10px;">
+        Elige 1 de estos ${req.candidates.length} Sueños Secretos. El descartado se retira de la partida y nadie más lo recibirá.
+      </p>
+      <div class="dream-draft-grid">
+        ${req.candidates.map((d) => renderDreamCard(d, texts, true)).join('')}
+      </div>
+    `;
+  } else if (req.kind === 'perreria_shield') {
     const lastRebound =
       req.chainHistory.length > 1 ? req.chainHistory[req.chainHistory.length - 1] : null;
     const headlineMsg = lastRebound
@@ -631,6 +654,17 @@ export function mountDecisionModal(
     </div>
   `;
 
+  host.querySelectorAll<HTMLElement>('[data-pick-dream]').forEach((el) => {
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      resolve(el.dataset.pickDream! as never);
+    });
+  });
+  host.querySelectorAll<HTMLElement>('.dream-card.selectable[data-dream-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      resolve(el.dataset.dreamId! as never);
+    });
+  });
   host.querySelectorAll<HTMLElement>('[data-pick-uid]').forEach((el) => {
     el.addEventListener('click', () => {
       const uid = el.dataset.pickUid!;

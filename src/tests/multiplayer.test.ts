@@ -321,3 +321,67 @@ describe('Multiplayer room helpers & local SVG QR', () => {
     expect(svg).toContain('</svg>');
   });
 });
+
+import { isModalDecision } from '../ui/play/DecisionModal';
+
+describe('Hotfix regression: Solo vs bots draft, initial hand, and round 1->2 progression', () => {
+  it('emits draft_dream (2 choices, modal=true), deals 4 cards (5 for Coach), rolls dice, and reaches round 2', async () => {
+    for (const charId of ['el_tradicional', 'coach_linkedin'] as const) {
+      let firstDecisionKind: string | null = null;
+      let draftCandidatesCount = 0;
+      let chosenDreamId = '';
+      let sawRollDice = false;
+      let handLenAfterDraft = 0;
+      let maxRoundSeen = 0;
+      let latestSnap: InteractiveSessionSnapshot | null = null;
+
+      const controller = makeAutoHumanController((req) => {
+        if (firstDecisionKind === null) {
+          firstDecisionKind = req.kind;
+        }
+        if (req.kind === 'draft_dream') {
+          expect(isModalDecision(req)).toBe(true);
+          draftCandidatesCount = req.candidates.length;
+          chosenDreamId = req.candidates[1].id; // Explicitly pick the 2nd dream
+          return chosenDreamId;
+        }
+        if (req.kind === 'roll_dice' && req.player.id === 0) {
+          if (!sawRollDice && latestSnap) {
+            const sanitized = sanitizeStateForPlayer(latestSnap, 0);
+            handLenAfterDraft = sanitized.state.players[0].hand.length;
+          }
+          sawRollDice = true;
+          return true;
+        }
+        return undefined;
+      });
+
+      const session = new InteractiveGameSession(
+        dataV132,
+        {
+          playerCount: 2,
+          seed: `regression-${charId}`,
+          humanCharacterId: charId,
+          humanPlayerId: 0,
+          speed: 'instant',
+        },
+        controller,
+        (snap) => {
+          latestSnap = snap;
+          if (snap.state.round > maxRoundSeen) {
+            maxRoundSeen = snap.state.round;
+          }
+        },
+      );
+
+      const scores = await session.run();
+      expect(scores.length).toBe(2);
+      expect(firstDecisionKind).toBe('draft_dream');
+      expect(draftCandidatesCount).toBe(2);
+      expect(session.state.players[0].dream.id).toBe(chosenDreamId);
+      expect(handLenAfterDraft).toBe(charId === 'coach_linkedin' ? 5 : 4);
+      expect(sawRollDice).toBe(true);
+      expect(maxRoundSeen).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
