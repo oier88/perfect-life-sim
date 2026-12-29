@@ -97,9 +97,9 @@ describe('Nuevas reglas y Hitos de Perfect Life v1.2', () => {
     expect(bought).toBe(1);
     expect(p0.resources).toEqual({ D: 1, TL: 1, SM: 2, SF: 10 }); // Sin desborde
 
-    // 2. En casilla Turno de noche (index 3, #4: paga 1 SF -> gana +2 D), no paga SF
+    // 2. En casilla Turno de noche (paga 1 SF -> gana +2 D), no paga SF
+    const turnoNoche = state.data.board.find((b) => b.name === 'Turno de noche')!;
     p0.resources = { D: 1, TL: 1, SM: 2, SF: 7 };
-    // Posicionamos de forma que caiga en Casilla 4 (index 3) con 1d6/2d6 controlado: usamos mock simple de rng
     const fixedRng = {
       rollDie: () => 2,
       next: () => 0.5,
@@ -107,12 +107,12 @@ describe('Nuevas reglas y Hitos de Perfect Life v1.2', () => {
       shuffle: <T,>(arr: T[]) => arr,
       pick: <T,>(arr: readonly T[]) => arr[0],
     } as unknown as typeof rng;
-    // prevPos = 19 (Casilla 20) + 4 (2+2) = 23 % 20 = 3 (Casilla 4: Turno de noche)
-    p0.position = 19;
+    // Posicionamos 4 casillas antes de Turno de noche para caer exacto con 2+2
+    p0.position = (turnoNoche.index - 4 + 20) % 20;
     state.hitosMarket = []; // Sin compras en Casilla 1 al pasar
     resolveMovementAndBoard(state, p0, fixedRng, logger);
 
-    expect(p0.position).toBe(3);
+    expect(p0.position).toBe(turnoNoche.index);
     expect(p0.resources.SF).toBe(7); // No pagó 1 SF
     expect(p0.resources.D).toBe(3); // Ganó +2 D gratis
   });

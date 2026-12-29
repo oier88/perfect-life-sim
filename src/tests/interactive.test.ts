@@ -236,9 +236,9 @@ describe('Controlador interactivo (Fase 2A: 1 humano vs bots)', () => {
 describe('Fase 2B: Plan B por recurso de casilla y cadenas ilimitadas de rebotes', () => {
   it('Plan B (1_tile_resource_or_1_card) en las 4 zonas de recursos y bloqueo con Contagio de gastroenteritis', () => {
     const data = loadRealGameData();
-    const exchangeNums = [2, 3, 4, 7, 8, 9, 12, 13, 14, 17, 18, 19];
-    for (const num of exchangeNums) {
-      const sp = data.board.find((b) => b.number === num)!;
+    const exchangeSpaces = data.board.filter((b) => b.type === 'exchange');
+    expect(exchangeSpaces.length).toBe(12);
+    for (const sp of exchangeSpaces) {
       expect(sp.params.plan_b).toBe('1_tile_resource_or_1_card');
     }
 
@@ -251,15 +251,12 @@ describe('Fase 2B: Plan B por recurso de casilla y cadenas ilimitadas de rebotes
     state.round = 8; // En ronda 8, robar carta vale 0.5 -> siempre prefiere +1 recurso si es legal
     p0.resources = { D: 0, TL: 0, SM: 0, SF: 7 }; // No puede pagar intercambios -> cae a Plan B
 
-    // Zona D (casilla 2), Zona TL (casilla 7), Zona SF (casilla 12), Zona SM (casilla 17)
-    const cases: Array<[number, 'D' | 'TL' | 'SF' | 'SM']> = [
-      [2, 'D'],
-      [7, 'TL'],
-      [12, 'SF'],
-      [17, 'SM'],
-    ];
-    for (const [spaceNum, expectedRes] of cases) {
-      const sp = state.data.board.find((b) => b.number === spaceNum)!;
+    // Una casilla de intercambio por cada uno de los 4 recursos (D, TL, SF, SM)
+    const targetResources: Array<'D' | 'TL' | 'SF' | 'SM'> = ['D', 'TL', 'SF', 'SM'];
+    for (const expectedRes of targetResources) {
+      const sp = state.data.board.find(
+        (b) => b.type === 'exchange' && b.params.gain && (b.params.gain as Record<string, number>)[expectedRes] > 0,
+      )!;
       const choice = chooseBoardExchangeOrPlanB(
         state,
         p0,
@@ -271,10 +268,12 @@ describe('Fase 2B: Plan B por recurso de casilla y cadenas ilimitadas de rebotes
       expect(choice.resource).toBe(expectedRes);
     }
 
-    // Con Contagio de gastroenteritis activo en casilla de SF (12), no puede elegir +1 SF -> elige robar 1 carta
+    // Con Contagio de gastroenteritis activo en una casilla de SF, no puede elegir +1 SF -> elige robar 1 carta
     const gastro = state.data.system_events.find((e) => e.effect_code === 'block_SF_healing_round')!;
     state.activeEvent = gastro;
-    const sfSpace = state.data.board.find((b) => b.number === 12)!;
+    const sfSpace = state.data.board.find(
+      (b) => b.type === 'exchange' && b.params.gain && (b.params.gain as Record<string, number>).SF > 0,
+    )!;
     const blockedChoice = chooseBoardExchangeOrPlanB(
       state,
       p0,

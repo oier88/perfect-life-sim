@@ -86,15 +86,15 @@
     {
       "index": 2,
       "number": 3,
-      "name": "Trabajo tóxico bien pagado",
+      "name": "Comida a domicilio",
       "type": "exchange",
-      "icon": "economia",
+      "icon": "ocio_salud",
       "params": {
         "pay": {
-          "SM": 1
+          "D": 1
         },
         "gain": {
-          "D": 2
+          "TL": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
       }
@@ -102,15 +102,15 @@
     {
       "index": 3,
       "number": 4,
-      "name": "Turno de noche",
+      "name": "Entrenador personal",
       "type": "exchange",
-      "icon": "economia",
+      "icon": "ocio_salud",
       "params": {
         "pay": {
-          "SF": 1
+          "D": 1
         },
         "gain": {
-          "D": 2
+          "SF": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
       }
@@ -118,18 +118,18 @@
     {
       "index": 4,
       "number": 5,
-      "name": "Chanchullo freelance",
+      "name": "Retiro espiritual",
       "type": "dice",
-      "icon": "economia",
+      "icon": "relaciones",
       "params": {
         "1-2": {
-          "SM": -1
+          "D": -1
         },
         "3-4": {
-          "D": 2
+          "SM": 2
         },
         "5-6": {
-          "D": 3
+          "SM": 3
         }
       }
     },
@@ -150,15 +150,15 @@
     {
       "index": 6,
       "number": 7,
-      "name": "Comida a domicilio",
+      "name": "Trabajo tóxico bien pagado",
       "type": "exchange",
-      "icon": "ocio_salud",
+      "icon": "economia",
       "params": {
         "pay": {
-          "D": 1
+          "SM": 1
         },
         "gain": {
-          "TL": 2
+          "D": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
       }
@@ -182,22 +182,6 @@
     {
       "index": 8,
       "number": 9,
-      "name": "Trasnochar de series",
-      "type": "exchange",
-      "icon": "ocio_salud",
-      "params": {
-        "pay": {
-          "SF": 1
-        },
-        "gain": {
-          "TL": 2
-        },
-        "plan_b": "1_tile_resource_or_1_card"
-      }
-    },
-    {
-      "index": 9,
-      "number": 10,
       "name": "Partido de pádel",
       "type": "dice",
       "icon": "ocio_salud",
@@ -214,6 +198,22 @@
       }
     },
     {
+      "index": 9,
+      "number": 10,
+      "name": "Sesión de spa",
+      "type": "exchange",
+      "icon": "relaciones",
+      "params": {
+        "pay": {
+          "D": 1
+        },
+        "gain": {
+          "SM": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
       "index": 10,
       "number": 11,
       "name": "Crisis de los 40",
@@ -227,15 +227,15 @@
     {
       "index": 11,
       "number": 12,
-      "name": "Entrenador personal",
+      "name": "Turno de noche",
       "type": "exchange",
-      "icon": "ocio_salud",
+      "icon": "economia",
       "params": {
         "pay": {
-          "D": 1
+          "SF": 1
         },
         "gain": {
-          "SF": 2
+          "D": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
       }
@@ -243,6 +243,24 @@
     {
       "index": 12,
       "number": 13,
+      "name": "Escapada improvisada",
+      "type": "dice",
+      "icon": "ocio_salud",
+      "params": {
+        "1-2": {
+          "SM": -1
+        },
+        "3-4": {
+          "TL": 2
+        },
+        "5-6": {
+          "TL": 3
+        }
+      }
+    },
+    {
+      "index": 13,
+      "number": 14,
       "name": "Salir a correr",
       "type": "exchange",
       "icon": "ocio_salud",
@@ -257,37 +275,19 @@
       }
     },
     {
-      "index": 13,
-      "number": 14,
-      "name": "Dieta estricta",
-      "type": "exchange",
-      "icon": "ocio_salud",
-      "params": {
-        "pay": {
-          "SM": 1
-        },
-        "gain": {
-          "SF": 2
-        },
-        "plan_b": "1_tile_resource_or_1_card"
-      }
-    },
-    {
       "index": 14,
       "number": 15,
-      "name": "Escapada improvisada",
-      "type": "dice",
-      "icon": "ocio_salud",
+      "name": "Siesta de 3 horas",
+      "type": "exchange",
+      "icon": "relaciones",
       "params": {
-        "1-2": {
-          "SM": -1
+        "pay": {
+          "TL": 1
         },
-        "3-4": {
-          "TL": 2
+        "gain": {
+          "SM": 2
         },
-        "5-6": {
-          "TL": 3
-        }
+        "plan_b": "1_tile_resource_or_1_card"
       }
     },
     {
@@ -315,31 +315,33 @@
     {
       "index": 16,
       "number": 17,
-      "name": "Sesión de spa",
-      "type": "exchange",
-      "icon": "relaciones",
+      "name": "Chanchullo freelance",
+      "type": "dice",
+      "icon": "economia",
       "params": {
-        "pay": {
-          "D": 1
+        "1-2": {
+          "SM": -1
         },
-        "gain": {
-          "SM": 2
+        "3-4": {
+          "D": 2
         },
-        "plan_b": "1_tile_resource_or_1_card"
+        "5-6": {
+          "D": 3
+        }
       }
     },
     {
       "index": 17,
       "number": 18,
-      "name": "Siesta de 3 horas",
+      "name": "Trasnochar de series",
       "type": "exchange",
-      "icon": "relaciones",
+      "icon": "ocio_salud",
       "params": {
         "pay": {
-          "TL": 1
+          "SF": 1
         },
         "gain": {
-          "SM": 2
+          "TL": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
       }
@@ -347,6 +349,22 @@
     {
       "index": 18,
       "number": 19,
+      "name": "Dieta estricta",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "SM": 1
+        },
+        "gain": {
+          "SF": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 19,
+      "number": 20,
       "name": "Cena con exceso de vino",
       "type": "exchange",
       "icon": "relaciones",
@@ -358,24 +376,6 @@
           "SM": 2
         },
         "plan_b": "1_tile_resource_or_1_card"
-      }
-    },
-    {
-      "index": 19,
-      "number": 20,
-      "name": "Retiro espiritual",
-      "type": "dice",
-      "icon": "relaciones",
-      "params": {
-        "1-2": {
-          "D": -1
-        },
-        "3-4": {
-          "SM": 2
-        },
-        "5-6": {
-          "SM": 3
-        }
       }
     }
   ],

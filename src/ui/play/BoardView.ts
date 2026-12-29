@@ -29,10 +29,22 @@ const PERIMETER_COORDS: Array<[number, number]> = [
 
 function getSpaceQuadrantClass(space: BoardSpaceDef): string {
   if (space.type === 'corner') return 'quad-corner';
-  if (space.number >= 2 && space.number <= 5) return 'quad-D';
-  if (space.number >= 7 && space.number <= 10) return 'quad-TL';
-  if (space.number >= 12 && space.number <= 15) return 'quad-SF';
-  if (space.number >= 17 && space.number <= 20) return 'quad-SM';
+  if (space.type === 'exchange') {
+    const gain = (space.params.gain as Record<string, number>) ?? {};
+    const key = Object.keys(gain)[0];
+    if (key === 'D' || key === 'TL' || key === 'SF' || key === 'SM') return `quad-${key}`;
+  }
+  if (space.type === 'dice') {
+    for (const outcome of Object.values(space.params ?? {})) {
+      if (outcome && typeof outcome === 'object') {
+        for (const [k, v] of Object.entries(outcome as Record<string, number>)) {
+          if (typeof v === 'number' && v > 0 && (k === 'D' || k === 'TL' || k === 'SF' || k === 'SM')) {
+            return `quad-${k}`;
+          }
+        }
+      }
+    }
+  }
   return '';
 }
 
