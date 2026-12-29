@@ -115,6 +115,11 @@ function createAutoHumanController(
           } as DecisionResponseMap[K];
         case 'pension_reallocate':
           return { ...r.initialResources } as DecisionResponseMap[K];
+        case 'round_summary':
+        case 'dice_outcome':
+        case 'attack_impact':
+        case 'notice':
+          return true as DecisionResponseMap[K];
       }
     },
   };

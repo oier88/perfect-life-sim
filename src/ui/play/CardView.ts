@@ -227,8 +227,22 @@ export function renderPlayerHitosBadges(player: PlayerState, texts: CardTextsDat
   return player.hitos
     .map((h) => {
       const mech = texts?.hitos?.[h.id]?.mechanic ?? '';
+      const shortMech = mech.length > 96 ? `${mech.slice(0, 93)}...` : mech;
       const isHogar = h.tags.includes('hogar');
-      return `<span class="badge ${isHogar ? 'badge-ok' : 'badge-accent'}" title="${escapeHtml(mech)}" style="display:inline-flex;align-items:center;gap:3px;">${isHogar ? svgHogar(10) : ''} ${escapeHtml(h.name)} (${h.pts})</span>`;
+      return `
+        <button type="button" class="owned-hito-chip" data-inspect-hito="${escapeHtml(h.id)}" title="Clic para ver ficha completa del Hito">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%;">
+            <strong style="font-size:11.5px; display:inline-flex; align-items:center; gap:4px;">
+              ${isHogar ? svgHogar(11) : ''} ${escapeHtml(h.name)}
+            </strong>
+            <span style="display:inline-flex; align-items:center; gap:4px; flex-shrink:0;">
+              ${isHogar ? '<span class="badge badge-ok" style="font-size:9.5px; padding:1px 5px;">Hogar</span>' : ''}
+              <span class="badge badge-accent tabular-nums" style="font-size:10px; padding:1px 5px;">+${h.pts}</span>
+            </span>
+          </div>
+          ${shortMech ? `<div style="font-size:10.5px; color:var(--text-muted); line-height:1.3; margin-top:2px; text-align:left;">${escapeHtml(shortMech)}</div>` : ''}
+        </button>
+      `;
     })
-    .join(' ');
+    .join('');
 }

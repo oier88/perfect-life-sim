@@ -1636,3 +1636,24 @@ body {
     min-height: 224px;
   }
 }
+
+/* Owned Hitos legible clickable cards */
+.owned-hito-chip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.owned-hito-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

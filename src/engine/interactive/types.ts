@@ -94,11 +94,21 @@ export interface InteractiveGameConfig {
   speed: GameSpeed;
 }
 
+export interface HitoPaymentChoice {
+  cost: Record<NormalResourceKey, number>;
+  usedHippieSub?: NormalResourceKey;
+  savedBreakdown: PartialResources;
+}
+
 export interface MarketBuyOption {
   hito: HitoDef;
   marketIndex: number;
   computed: ComputedHitoCost;
   banned: boolean;
+  baseCost: Record<NormalResourceKey, number>;
+  discountsCount: number;
+  discountSources: string[];
+  legalCosts: HitoPaymentChoice[];
 }
 
 export interface BoardModOption {
@@ -152,6 +162,8 @@ export type DecisionRequest =
       player: PlayerState;
       diceCount: 1 | 2;
       contextLabel: string;
+      sourceTitle?: string;
+      diceTable?: string[];
     }
   | {
       kind: 'reroll_die';
@@ -232,7 +244,8 @@ export type DecisionRequest =
       kind: 'propose_pact';
       player: PlayerState;
       card: CardInstance;
-      proposals: PactProposalPlan[];
+      proposals: Array<PactProposalPlan & { isUpgradeLvl2?: boolean }>;
+      partnerReasons?: Array<{ partnerLabel: string; reason: string }>;
     }
   | {
       kind: 'respond_pact';
@@ -243,6 +256,7 @@ export type DecisionRequest =
       incomeResource: NormalResourceKey;
       lvl1: number;
       lvl2: number;
+      isUpgradeLvl2?: boolean;
     }
   | {
       kind: 'punalada_choice';
@@ -300,6 +314,44 @@ export type DecisionRequest =
       player: PlayerState;
       maxMoves: number;
       initialResources: Resources;
+    }
+  | {
+      kind: 'round_summary';
+      player: PlayerState;
+      round: number;
+      age: number;
+      isAgingRound: boolean;
+      agingLines: string[];
+      event: SystemEventDef | null;
+      immunitySources: string[];
+      pactIncomeLines: string[];
+    }
+  | {
+      kind: 'dice_outcome';
+      player: PlayerState;
+      title: string;
+      diceValue: number;
+      diceTable: string[];
+      outcomeText: string;
+      deltas: SpotlightDelta[];
+    }
+  | {
+      kind: 'attack_impact';
+      player: PlayerState;
+      attacker: PlayerState;
+      card: CardInstance;
+      outcomeText: string;
+      deltas: SpotlightDelta[];
+      noShieldNote: string;
+    }
+  | {
+      kind: 'notice';
+      player: PlayerState;
+      title: string;
+      message: string;
+      bullets?: string[];
+      tone?: 'info' | 'warn';
+      card?: CardInstance;
     };
 
 export type CardPhaseHumanAction =
@@ -309,6 +361,15 @@ export type CardPhaseHumanAction =
   | { kind: 'use_huerto'; cardUid: string }
   | { kind: 'use_criptobro' }
   | { kind: 'pass' };
+
+export type MarketBuyResponse =
+  | number
+  | {
+      marketIndex: number;
+      chosenCost?: Record<NormalResourceKey, number>;
+      usedHippieSub?: NormalResourceKey;
+    }
+  | null;
 
 export interface DecisionResponseMap {
   draft_dream: string; // dream id
@@ -320,7 +381,7 @@ export interface DecisionResponseMap {
   roll_dice: true;
   reroll_die: number | null; // die index (0 or 1) or null to keep
   movement_mod: -1 | 0 | 1;
-  market_buy: number | null; // marketIndex or null to finish
+  market_buy: MarketBuyResponse;
   board_exchange:
     | { mode: 'exchange'; useRata: boolean }
     | { mode: 'plan_b_resource'; resource: ResourceKey }
@@ -345,6 +406,10 @@ export interface DecisionResponseMap {
   overflow_resource: NormalResourceKey[];
   turn_end_discard: { kind: 'huerto'; cardUid: string } | { kind: 'discard'; cardUids: string[] };
   pension_reallocate: Resources;
+  round_summary: true;
+  dice_outcome: true;
+  attack_impact: true;
+  notice: true;
 }
 
 export interface DecisionController {

@@ -36,6 +36,10 @@ export type ResolveDecisionFn = <K extends DecisionRequest['kind']>(
 export function isModalDecision(req: DecisionRequest): boolean {
   return (
     req.kind === 'draft_dream' ||
+    req.kind === 'round_summary' ||
+    req.kind === 'dice_outcome' ||
+    req.kind === 'attack_impact' ||
+    req.kind === 'notice' ||
     req.kind === 'event_shield' ||
     req.kind === 'perreria_shield' ||
     req.kind === 'primo_lejano' ||
@@ -147,8 +151,19 @@ export function renderInlineDecisionPanel(
     case 'roll_dice':
       return `
         <div class="action-panel">
-          <div class="action-panel-title">${escapeHtml(req.contextLabel)}</div>
+          <div class="action-panel-title">${escapeHtml(req.sourceTitle ?? req.contextLabel)}</div>
           <div style="font-size:12.5px;">Pulsa para lanzar ${req.diceCount === 2 ? '2 dados (2d6)' : '1 dado (1d6)'}.</div>
+          ${
+            req.diceTable && req.diceTable.length > 0
+              ? `
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 6px;">
+                  ${req.diceTable
+                    .map((line) => `<span class="badge" style="font-size:11.5px; padding:4px 8px;">${escapeHtml(line)}</span>`)
+                    .join('')}
+                </div>
+              `
+              : ''
+          }
           <div class="action-buttons">
             <button type="button" class="btn btn-primary" data-dec-roll="1">Tirar ${req.diceCount}d6</button>
           </div>
@@ -457,11 +472,19 @@ export function mountDecisionModal(
       </div>
     `;
   } else if (req.kind === 'respond_pact') {
+    const myThresh = getPlayerSfThreshold(state, req.player);
     bodyHtml = `
-      <h3 style="margin:0 0 8px; display:flex; align-items:center; gap:8px;">
+      <h3 style="margin:0 0 8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         ${svgCardType('pacto', 18)} Propuesta de Pacto de ${escapeHtml(req.proposer.label)}
+        <span class="badge ${req.isUpgradeLvl2 ? 'badge-ok' : 'badge-accent'}">${req.isUpgradeLvl2 ? 'Subir a Nivel 2' : 'Nuevo Pacto (Nivel 1)'}</span>
       </h3>
       ${renderCardContextBanner(req.card, texts)}
+      <div class="modal-card-context" style="margin:10px 0;">
+        <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:5px;">Tus recursos actuales</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${renderResourcePills(req.player.resources, myThresh)}
+        </div>
+      </div>
       <div class="card" style="margin:10px 0;">
         <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Perfil del proponente:</div>
         ${renderRivalFullSummary(state, req.proposer)}
@@ -472,29 +495,83 @@ export function mountDecisionModal(
         <div>Coste de ${escapeHtml(req.proposer.label)}: <strong>1 ${RESOURCE_LABELS[req.plan.proposerResource]}${req.plan.proposerExtraTax ? ` + 1 ${RESOURCE_LABELS[req.plan.proposerExtraTax]}` : ''}</strong></div>
       </div>
       <div class="action-buttons">
-        <button type="button" class="btn btn-primary" data-pact-resp="yes">Aceptar Pacto</button>
+        <button type="button" class="btn btn-primary" data-pact-resp="yes">${req.isUpgradeLvl2 ? 'Aceptar mejora a Nivel 2' : 'Aceptar Pacto'}</button>
         <button type="button" class="btn" data-pact-resp="no">Rechazar</button>
       </div>
     `;
   } else if (req.kind === 'market_buy') {
+    const dreamEntry = texts?.secret_dreams?.[req.player.dream.id];
+    const hasDream = req.player.dream.id !== '__hidden__';
     bodyHtml = `
       <h3 style="margin:0 0 6px;">Mercado de Hitos — ${escapeHtml(req.sourceLabel)}</h3>
       <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">
         Tus Hitos: <strong>${req.player.hitos.length}/${req.maxPerPlayer}</strong> · Comprados en esta visita: <strong>${req.boughtSoFar}/${req.maxPerVisit}</strong>
         ${req.exactDiscountActive ? ' · <span class="badge badge-ok">Descuento -1 activo en el primer Hito</span>' : ''}
       </div>
-      <div style="margin-bottom:10px; display:flex; flex-wrap:wrap; gap:6px;">
-        ${renderResourcePills(req.player.resources, getPlayerSfThreshold(state, req.player))}
+      ${
+        hasDream
+          ? `
+            <div class="modal-card-context" style="margin-bottom:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
+                <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--accent);">Tu Sueño Secreto</span>
+                <button type="button" class="btn-ghost" id="btn-market-toggle-dream" style="padding:2px 7px; font-size:11px;">Ocultar</button>
+              </div>
+              <div id="market-dream-body">
+                <strong style="font-size:13px;">${escapeHtml(req.player.dream.name)}</strong>
+                ${dreamEntry ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">${escapeHtml(dreamEntry.mechanic)}</div>` : ''}
+              </div>
+            </div>
+          `
+          : ''
+      }
+      <div style="margin-bottom:10px;">
+        <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Tus recursos actuales</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${renderResourcePills(req.player.resources, getPlayerSfThreshold(state, req.player))}
+        </div>
       </div>
       <div class="market-strip" style="margin-bottom:14px;">
         ${req.options
           .map((opt) => {
-            const note = opt.banned
-              ? '<div class="badge badge-danger">Prohibido por personaje</div>'
-              : opt.computed.affordable
-                ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:6px; width:100%;" data-buy-idx="${opt.marketIndex}">Comprar${opt.computed.usedHippieSub ? ` (Hippie usa ${opt.computed.usedHippieSub})` : ''}</button>`
-                : '<div style="font-size:11px; color:var(--text-subtle); margin-top:6px;">Recursos insuficientes</div>';
-            return renderHitoCard(opt.hito, texts, note, opt.computed.cost);
+            let note = '';
+            if (opt.banned) {
+              note = '<div class="badge badge-danger" style="margin-top:6px;">Prohibido por personaje</div>';
+            } else if (!opt.computed.affordable || opt.legalCosts.length === 0) {
+              note = '<div style="font-size:11px; color:var(--text-subtle); margin-top:6px;">Recursos insuficientes</div>';
+            } else if (opt.legalCosts.length === 1) {
+              const only = opt.legalCosts[0];
+              const savedTxt = formatPartialResourcesFull(only.savedBreakdown);
+              const discBadge =
+                opt.discountSources.length > 0 && savedTxt !== 'Gratis'
+                  ? `<div style="font-size:10.5px; color:var(--ok); margin-top:4px;">Descuento aplicado: ${escapeHtml(opt.discountSources.join(' + '))} (-${escapeHtml(savedTxt)})</div>`
+                  : '';
+              note = `
+                ${discBadge}
+                <button type="button" class="btn btn-primary btn-sm" style="margin-top:6px; width:100%;" data-buy-idx="${opt.marketIndex}" data-buy-opt="0">
+                  Comprar (${escapeHtml(formatPartialResourcesFull(only.cost))})${only.usedHippieSub ? ` · Hippie ${only.usedHippieSub}` : ''}
+                </button>
+              `;
+            } else {
+              const discInfo =
+                opt.discountSources.length > 0
+                  ? `<div style="font-size:10.5px; color:var(--ok); margin-top:4px; line-height:1.3;">Elige qué descontar (${escapeHtml(opt.discountSources.join(' + '))}):</div>`
+                  : '<div style="font-size:10.5px; color:var(--ok); margin-top:4px;">Elige forma de pago:</div>';
+              const btns = opt.legalCosts
+                .map((lc, lcIdx) => {
+                  const payStr = formatPartialResourcesFull(lc.cost);
+                  const savedStr = formatPartialResourcesFull(lc.savedBreakdown);
+                  const savedHint = savedStr !== 'Gratis' ? ` · ahorras ${savedStr}` : '';
+                  const subHint = lc.usedHippieSub ? ` · Hippie usa ${RESOURCE_LABELS[lc.usedHippieSub]}` : '';
+                  return `
+                    <button type="button" class="btn btn-primary btn-sm" style="width:100%; font-size:11px; padding:5px 7px;" data-buy-idx="${opt.marketIndex}" data-buy-opt="${lcIdx}">
+                      Pagar ${escapeHtml(payStr)}${escapeHtml(savedHint)}${escapeHtml(subHint)}
+                    </button>
+                  `;
+                })
+                .join('');
+              note = `${discInfo}<div style="display:flex; flex-direction:column; gap:4px; margin-top:5px;">${btns}</div>`;
+            }
+            return renderHitoCard(opt.hito, texts, note, opt.baseCost);
           })
           .join('')}
       </div>
@@ -503,17 +580,27 @@ export function mountDecisionModal(
       </div>
     `;
   } else if (req.kind === 'propose_pact') {
+    const myThresh = getPlayerSfThreshold(state, req.player);
     bodyHtml = `
       <h3 style="margin:0 0 8px; display:flex; align-items:center; gap:8px;">
         ${svgCardType('pacto', 18)} Proponer Pacto: ${escapeHtml(req.card.displayName)}
       </h3>
       ${renderCardContextBanner(req.card, texts)}
-      <p style="font-size:12.5px; color:var(--text-muted); margin:10px 0;">Elige con qué rival propones el Pacto y cómo repartís el coste de entrada:</p>
+      <div class="modal-card-context" style="margin:10px 0;">
+        <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:5px;">Tus recursos actuales</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${renderResourcePills(req.player.resources, myThresh)}
+        </div>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-muted); margin:10px 0;">Elige con qué rival propones o mejoras el Pacto y cómo repartís el coste de entrada:</p>
       <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
         ${req.proposals
           .map(
             (pr, idx) => `
           <button type="button" class="rival-choice-btn" data-pact-prop="${idx}">
+            <div style="margin-bottom:6px;">
+              <span class="badge ${pr.isUpgradeLvl2 ? 'badge-ok' : 'badge-accent'}">${pr.isUpgradeLvl2 ? 'Subir a Nivel 2' : 'Nuevo Pacto (Nivel 1)'}</span>
+            </div>
             ${renderRivalFullSummary(state, pr.partner)}
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid var(--border); font-size:12px; width:100%; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
               <span>Tú pagas: <strong>1 ${RESOURCE_LABELS[pr.proposerResource]}${pr.proposerExtraTax ? ` + 1 ${RESOURCE_LABELS[pr.proposerExtraTax]}` : ''}</strong></span>
@@ -524,8 +611,155 @@ export function mountDecisionModal(
           )
           .join('')}
       </div>
+      ${
+        req.partnerReasons && req.partnerReasons.length > 0
+          ? `
+            <div style="margin-bottom:12px; padding:8px 10px; border-radius:8px; background:var(--surface-subtle); border:1px solid var(--border); font-size:11.5px; color:var(--text-muted);">
+              <strong style="display:block; margin-bottom:4px;">Socios no disponibles:</strong>
+              ${req.partnerReasons.map((r) => `<div>- <strong>${escapeHtml(r.partnerLabel)}</strong>: ${escapeHtml(r.reason)}</div>`).join('')}
+            </div>
+          `
+          : ''
+      }
       <div class="action-buttons">
         <button type="button" class="btn" data-pact-prop="cancel">Cancelar</button>
+      </div>
+    `;
+  } else if (req.kind === 'round_summary') {
+    const ev = req.event;
+    const evEntry = ev ? texts?.system_events?.[ev.id] : null;
+    bodyHtml = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <h3 style="margin:0; font-family:var(--font-display); font-size:21px;">Inicio de Ronda ${req.round} — ${req.age} años</h3>
+        ${req.isAgingRound ? '<span class="badge badge-warn">Ronda de envejecimiento (-1 Salud Física)</span>' : ''}
+      </div>
+
+      ${
+        req.agingLines.length > 0
+          ? `
+            <div class="modal-card-context" style="margin-bottom:10px;">
+              <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--warn); margin-bottom:4px;">Envejecimiento y efectos de inicio</div>
+              ${req.agingLines.map((l) => `<div style="font-size:12px; line-height:1.4;">- ${escapeHtml(l)}</div>`).join('')}
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        ev
+          ? `
+            <div class="event-box ${ev.negative ? 'negative' : 'positive'}" style="margin-bottom:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:5px;">
+                <span class="blk-tag blk-${ev.icon}">${svgBlockIcon(ev.icon, 12)} ${escapeHtml(ICON_LABELS[ev.icon])}</span>
+                <span class="badge ${ev.negative ? 'badge-danger' : 'badge-ok'}">${ev.negative ? 'Evento Negativo' : 'Evento Positivo / Mixto'}</span>
+              </div>
+              <div style="font-size:16px; font-weight:700;">${escapeHtml(ev.name)}</div>
+              <div style="font-size:13px; margin-top:4px; line-height:1.4;">${escapeHtml(evEntry?.mechanic ?? ev.effect_code)}</div>
+              ${evEntry?.flavor ? `<div class="flavor-text" style="margin-top:5px;">${escapeHtml(evEntry.flavor)}</div>` : ''}
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        ev && req.immunitySources.length > 0
+          ? `
+            <div style="padding:8px 11px; border-radius:8px; background:var(--ok-bg); color:var(--ok); font-size:12.5px; font-weight:600; margin-bottom:10px;">
+              Eres inmune a este evento por: ${escapeHtml(req.immunitySources.join(', '))}.
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        req.pactIncomeLines.length > 0
+          ? `
+            <div class="modal-card-context" style="margin-bottom:12px;">
+              <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Rentas de Pactos cobradas</div>
+              ${req.pactIncomeLines.map((l) => `<div style="font-size:12px; line-height:1.4;">- ${escapeHtml(l)}</div>`).join('')}
+            </div>
+          `
+          : ''
+      }
+
+      <div class="action-buttons">
+        <button type="button" class="btn btn-primary" data-ack="1">Continuar</button>
+      </div>
+    `;
+  } else if (req.kind === 'dice_outcome') {
+    bodyHtml = `
+      <h3 style="margin:0 0 10px; font-size:18px;">Resultado del dado — ${escapeHtml(req.title)}</h3>
+      <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px; padding:12px; border-radius:10px; background:var(--surface-subtle); border:1px solid var(--border);">
+        ${svgDieFace(req.diceValue, 48)}
+        <div>
+          <div style="font-size:14px; font-weight:700;">${escapeHtml(req.outcomeText)}</div>
+          ${
+            req.deltas.length > 0
+              ? `<div class="spotlight-deltas" style="margin-top:6px;">
+                  ${req.deltas
+                    .map(
+                      (d) =>
+                        `<span class="delta-chip ${d.diff > 0 ? 'delta-pos' : 'delta-neg'}">${escapeHtml(d.playerLabel)}: ${d.diff > 0 ? '+' : ''}${d.diff} ${RESOURCE_LABELS[d.key]}</span>`,
+                    )
+                    .join('')}
+                </div>`
+              : ''
+          }
+        </div>
+      </div>
+      ${
+        req.diceTable.length > 0
+          ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+              ${req.diceTable.map((line) => `<span class="badge">${escapeHtml(line)}</span>`).join('')}
+            </div>`
+          : ''
+      }
+      <div class="action-buttons">
+        <button type="button" class="btn btn-primary" data-ack="1">Continuar</button>
+      </div>
+    `;
+  } else if (req.kind === 'attack_impact') {
+    bodyHtml = `
+      <h3 style="margin:0 0 8px; display:flex; align-items:center; gap:8px; color:var(--danger);">
+        ${svgCardType('diablillo', 18)} Has recibido un ataque de ${escapeHtml(req.attacker.label)}
+      </h3>
+      ${renderCardContextBanner(req.card, texts)}
+      <div class="modal-card-context" style="margin:10px 0;">
+        <div style="font-size:13px; font-weight:600;">${escapeHtml(req.outcomeText)}</div>
+        ${
+          req.deltas.length > 0
+            ? `<div class="spotlight-deltas" style="margin-top:6px;">
+                ${req.deltas
+                  .map(
+                    (d) =>
+                      `<span class="delta-chip ${d.diff > 0 ? 'delta-pos' : 'delta-neg'}">${escapeHtml(d.playerLabel)}: ${d.diff > 0 ? '+' : ''}${d.diff} ${RESOURCE_LABELS[d.key]}</span>`,
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
+      </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+        ${escapeHtml(req.noShieldNote)}
+      </div>
+      <div class="action-buttons">
+        <button type="button" class="btn btn-primary" data-ack="1">Continuar</button>
+      </div>
+    `;
+  } else if (req.kind === 'notice') {
+    bodyHtml = `
+      <h3 style="margin:0 0 8px; font-size:18px; ${req.tone === 'warn' ? 'color:var(--warn);' : ''}">${escapeHtml(req.title)}</h3>
+      ${req.card ? renderCardContextBanner(req.card, texts) : ''}
+      <p style="font-size:13px; line-height:1.45; margin:8px 0 12px;">${escapeHtml(req.message)}</p>
+      ${
+        req.bullets && req.bullets.length > 0
+          ? `<div style="margin-bottom:14px; padding:8px 10px; border-radius:8px; background:var(--surface-subtle); border:1px solid var(--border); font-size:12px;">
+              ${req.bullets.map((b) => `<div style="margin:2px 0;">- ${escapeHtml(b)}</div>`).join('')}
+            </div>`
+          : ''
+      }
+      <div class="action-buttons">
+        <button type="button" class="btn btn-primary" data-ack="1">Continuar</button>
       </div>
     `;
   } else if (req.kind === 'punalada_choice') {
@@ -654,6 +888,18 @@ export function mountDecisionModal(
     </div>
   `;
 
+  host.querySelectorAll<HTMLButtonElement>('[data-ack]').forEach((btn) => {
+    btn.addEventListener('click', () => resolve(true as never));
+  });
+  const toggleMarketDream = host.querySelector<HTMLButtonElement>('#btn-market-toggle-dream');
+  const marketDreamBody = host.querySelector<HTMLElement>('#market-dream-body');
+  if (toggleMarketDream && marketDreamBody) {
+    toggleMarketDream.addEventListener('click', () => {
+      const hidden = marketDreamBody.style.display === 'none';
+      marketDreamBody.style.display = hidden ? '' : 'none';
+      toggleMarketDream.textContent = hidden ? 'Ocultar' : 'Mostrar';
+    });
+  }
   host.querySelectorAll<HTMLElement>('[data-pick-dream]').forEach((el) => {
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -680,7 +926,25 @@ export function mountDecisionModal(
   host.querySelectorAll<HTMLButtonElement>('[data-buy-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const v = btn.dataset.buyIdx!;
-      resolve((v === 'done' ? null : Number(v)) as never);
+      if (v === 'done') {
+        resolve(null as never);
+        return;
+      }
+      const marketIndex = Number(v);
+      const optIdxStr = btn.dataset.buyOpt;
+      if (req.kind === 'market_buy' && optIdxStr !== undefined) {
+        const mOpt = req.options.find((o) => o.marketIndex === marketIndex);
+        const chosen = mOpt?.legalCosts[Number(optIdxStr)];
+        if (chosen) {
+          resolve({
+            marketIndex,
+            chosenCost: chosen.cost,
+            usedHippieSub: chosen.usedHippieSub,
+          } as never);
+          return;
+        }
+      }
+      resolve(marketIndex as never);
     });
   });
   host.querySelectorAll<HTMLButtonElement>('[data-pact-prop]').forEach((btn) => {

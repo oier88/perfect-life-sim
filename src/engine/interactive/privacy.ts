@@ -86,6 +86,12 @@ function sanitizeDecision(
         player: sanitizedPlayer,
         gainer: sanitizePlayer(decision.gainer, viewerPlayerId, revealDreams),
       };
+    case 'attack_impact':
+      return {
+        ...decision,
+        player: sanitizedPlayer,
+        attacker: sanitizePlayer(decision.attacker, viewerPlayerId, revealDreams),
+      };
     default:
       return {
         ...decision,

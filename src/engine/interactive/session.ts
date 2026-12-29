@@ -66,8 +66,11 @@ import { evaluatePlayerScore, optimizePensionReallocation } from '../scoring';
 import {
   canUseCriptobroNow,
   canUseHuertoNow,
-  getLegalPactProposals,
+  formatDiceTableFromOutcomes,
+  getLegalHitoPaymentOptions,
   getLegalPunaladaOptions,
+  getPactProposalDiagnostics,
+  RESOURCE_LABELS,
 } from './helpers';
 import type {
   BoardModOption,
@@ -435,6 +438,11 @@ export class InteractiveGameSession {
       }
       case 'pension_reallocate':
         return optimizePensionReallocation(this.state, req.player, req.maxMoves).bestResources;
+      case 'round_summary':
+      case 'dice_outcome':
+      case 'attack_impact':
+      case 'notice':
+        return true;
     }
   }
 
@@ -762,6 +770,8 @@ export class InteractiveGameSession {
     phase: 'turn_board' | 'turn_cards',
     contextLabel: string,
     isBadRollBot: (r: number) => boolean,
+    diceTable?: string[],
+    sourceTitle?: string,
   ): Promise<number> {
     if (this.isHuman(player)) {
       await this.askHuman({
@@ -769,6 +779,8 @@ export class InteractiveGameSession {
         player,
         diceCount: 1,
         contextLabel,
+        sourceTitle: sourceTitle ?? contextLabel,
+        diceTable,
       });
     }
     let roll = this.rng.rollDie(6);
@@ -1023,6 +1035,77 @@ export class InteractiveGameSession {
       pact.blockedNextRound = [];
     }
     this.emit();
+
+    // 4. Resumen visual de Inicio de Ronda y Evento del Sistema (Rondas 2..8) para jugadores humanos
+    if (this.state.round >= 2) {
+      const roundSystemLogs = this.logger.entries.filter(
+        (e) => e.round === this.state.round && e.phase === 'system',
+      );
+      const isAgingRound = this.state.data.config.aging_rounds.includes(this.state.round);
+      const agingLines = roundSystemLogs
+        .filter(
+          (e) =>
+            e.action.startsWith('Envejecimiento') ||
+            e.action.startsWith('Hito (Aprobar') ||
+            e.action.startsWith('Debilidad (El Tradicional)'),
+        )
+        .map((e) => e.detail);
+      const pactIncomeLines = roundSystemLogs
+        .filter((e) => e.action.startsWith('Cobro de Pacto'))
+        .map((e) => e.detail);
+
+      for (const p of orderedPlayers) {
+        if (!this.isHuman(p)) continue;
+        const immunitySources = this.state.activeEvent
+          ? this.getDetailedEventImmunitySources(p, this.state.activeEvent)
+          : [];
+        await this.askHuman({
+          kind: 'round_summary',
+          player: p,
+          round: this.state.round,
+          age: this.state.currentAge,
+          isAgingRound,
+          agingLines,
+          event: this.state.activeEvent,
+          immunitySources,
+          pactIncomeLines,
+        });
+      }
+    }
+  }
+
+  private getDetailedEventImmunitySources(player: PlayerState, event: SystemEventDef): string[] {
+    const sources = new Set<string>();
+    if (player.roundFlags.ignoresCurrentEvent) {
+      sources.add('Escudo / Abogado picapleitos jugado esta ronda');
+    }
+    if (event.icon === 'vivienda' && hasHitoPassive(player, 'immune_vivienda_all')) {
+      sources.add('Piso en propiedad');
+    }
+    if (
+      event.effect_code === 'money_costs_plus_1_round' &&
+      hasHitoPassive(player, 'immune_inflacion_and_hito_discount_any')
+    ) {
+      sources.add('Hipoteca a tipo fijo');
+    }
+    if (
+      (event.effect_code === 'block_economy_exchanges_round' ||
+        event.effect_code === 'all_lose_TL_unless_immune' ||
+        event.effect_code === 'strike_1d6_unless_pay_1_D_or_TL') &&
+      player.character.advantage.code === 'immune_event_block_or_TL_loss'
+    ) {
+      sources.add(player.character.name);
+    }
+    for (const k of ['D', 'TL', 'SM', 'SF'] as ResourceKey[]) {
+      for (const s of getEventImmunitySources(this.state, player, k)) {
+        sources.add(s);
+      }
+    }
+    // Filter out irrelevant generic resource immunities if the event is positive or does not touch that resource
+    if (!event.negative) {
+      return [];
+    }
+    return Array.from(sources);
   }
 
   private isPassivelyImmuneToEntireEvent(player: PlayerState, event: SystemEventDef): boolean {
@@ -1857,18 +1940,28 @@ export class InteractiveGameSession {
       player.hitos.length < maxPerPlayer &&
       this.state.hitosMarket.length > 0
     ) {
-      const marketOpts: MarketBuyOption[] = this.state.hitosMarket.map((hito, marketIndex) => ({
-        hito,
-        marketIndex,
-        computed: computeEffectiveHitoCost(this.state, player, hito, remainingExactDiscount),
-        banned: isHitoBannedForPlayer(player, hito),
-      }));
+      const marketOpts: MarketBuyOption[] = this.state.hitosMarket.map((hito, marketIndex) => {
+        const payOpts = getLegalHitoPaymentOptions(this.state, player, hito, remainingExactDiscount);
+        return {
+          hito,
+          marketIndex,
+          computed: computeEffectiveHitoCost(this.state, player, hito, remainingExactDiscount),
+          banned: isHitoBannedForPlayer(player, hito),
+          baseCost: payOpts.baseCost,
+          discountsCount: payOpts.discountsCount,
+          discountSources: payOpts.discountSources,
+          legalCosts: payOpts.legalCosts,
+        };
+      });
 
       let chosenIdx: number | null = null;
+      let chosenPaymentCost: Record<NormalResourceKey, number> | null = null;
+      let chosenHippieSub: NormalResourceKey | undefined;
+
       if (this.isHuman(player)) {
         const anyAffordable = marketOpts.some((o) => o.computed.affordable);
         if (!anyAffordable && boughtCount > 0) break;
-        chosenIdx = await this.askHuman({
+        const resp = await this.askHuman({
           kind: 'market_buy',
           player,
           sourceLabel: options.sourceLabel,
@@ -1879,6 +1972,15 @@ export class InteractiveGameSession {
           options: marketOpts,
           isWallapop: options.isWallapop,
         });
+        if (resp === null) {
+          chosenIdx = null;
+        } else if (typeof resp === 'number') {
+          chosenIdx = resp;
+        } else {
+          chosenIdx = resp.marketIndex;
+          chosenPaymentCost = resp.chosenCost ?? null;
+          chosenHippieSub = resp.usedHippieSub;
+        }
       } else {
         let bestVal = 0.25;
         for (const opt of marketOpts) {
@@ -1895,13 +1997,30 @@ export class InteractiveGameSession {
       const pickedOpt = marketOpts.find((o) => o.marketIndex === chosenIdx);
       if (!pickedOpt || !pickedOpt.computed.affordable) break;
 
+      // Validate human-selected discount split against legalCosts; fallback to computed.cost
+      let finalPayCost = pickedOpt.computed.cost;
+      let finalHippieSub = pickedOpt.computed.usedHippieSub;
+      if (chosenPaymentCost) {
+        const matched = pickedOpt.legalCosts.find(
+          (lc) =>
+            lc.cost.D === chosenPaymentCost!.D &&
+            lc.cost.TL === chosenPaymentCost!.TL &&
+            lc.cost.SM === chosenPaymentCost!.SM &&
+            (chosenHippieSub === undefined || lc.usedHippieSub === chosenHippieSub),
+        );
+        if (matched) {
+          finalPayCost = matched.cost;
+          finalHippieSub = matched.usedHippieSub;
+        }
+      }
+
       const hadVecinoPaquetesBefore = hasHitoPassive(player, 'on_buy_hito_draw');
       const hadHipotecaBefore = hasHitoPassive(player, 'immune_inflacion_and_hito_discount_any');
 
       const [hito] = this.state.hitosMarket.splice(chosenIdx, 1);
       const before = cloneResources(player.resources);
 
-      payCost(player, pickedOpt.computed.cost);
+      payCost(player, finalPayCost);
       player.hitos.push(hito);
       this.state.metrics.hitosBoughtById[hito.id] =
         (this.state.metrics.hitosBoughtById[hito.id] ?? 0) + 1;
@@ -1966,11 +2085,11 @@ export class InteractiveGameSession {
         this.state.metrics.hitosAllBoughtRound = this.state.round;
       }
 
-      const costStr = NORMAL_RESOURCES.filter((k) => pickedOpt.computed.cost[k] > 0)
-        .map((k) => `${pickedOpt.computed.cost[k]} ${k}`)
+      const costStr = NORMAL_RESOURCES.filter((k) => finalPayCost[k] > 0)
+        .map((k) => `${finalPayCost[k]} ${k}`)
         .join(', ');
-      const subNote = pickedOpt.computed.usedHippieSub
-        ? ` (sustitución La Hippie con ${pickedOpt.computed.usedHippieSub})`
+      const subNote = finalHippieSub
+        ? ` (sustitución La Hippie con ${finalHippieSub})`
         : '';
       const extraNote = extras.length > 0 ? ` [${extras.join('; ')}]` : '';
       const purchaseLabel = usedExactDiscount ? `${options.sourceLabel} (-1)` : options.sourceLabel;
@@ -2151,14 +2270,19 @@ export class InteractiveGameSession {
     }
 
     if (space.type === 'dice') {
+      const diceTable = formatDiceTableFromOutcomes(
+        space.params as Record<string, PartialResources & { draw?: number }> | undefined,
+      );
       const roll = await this.roll1d6Interactive(
         player,
         'turn_board',
-        space.name,
+        `Casilla ${space.number}: ${space.name}`,
         (r) => {
           const out = lookupDiceRange(space.params, r);
           return !out || Object.values(out).some((v) => typeof v === 'number' && v < 0);
         },
+        diceTable,
+        `Casilla ${space.number} — ${space.name}`,
       );
       const outcome = lookupDiceRange(space.params, roll) ?? {};
       const diceRes = await this.applyDeltaInteractive(player, outcome, {
@@ -2168,6 +2292,7 @@ export class InteractiveGameSession {
       const overflowStr = Object.entries(diceRes.overflowed)
         .map(([k, v]) => `+${v} ${k} desborde`)
         .join(', ');
+      const snap = this.logger.snapshotSingle(player, before);
       this.logger.log(
         this.state.round,
         this.state.currentAge,
@@ -2175,8 +2300,24 @@ export class InteractiveGameSession {
         player,
         `Casilla ${space.number}: ${space.name}`,
         `${player.label} tira 1d6 y saca ${roll}.${overflowStr ? ` [${overflowStr}]` : ''}`,
-        this.logger.snapshotSingle(player, before),
+        snap,
       );
+      if (this.isHuman(player)) {
+        const deltas = this.extractDeltas(snap);
+        const deltaText =
+          deltas.length > 0
+            ? deltas.map((d) => `${d.diff > 0 ? '+' : ''}${d.diff} ${RESOURCE_LABELS[d.key]}`).join(', ')
+            : 'Sin cambio de recursos';
+        await this.askHuman({
+          kind: 'dice_outcome',
+          player,
+          title: `Casilla ${space.number}: ${space.name}`,
+          diceValue: roll,
+          diceTable,
+          outcomeText: `Has sacado un ${roll}: ${deltaText}.${overflowStr ? ` (${overflowStr})` : ''}`,
+          deltas,
+        });
+      }
       return;
     }
 
@@ -2418,17 +2559,23 @@ export class InteractiveGameSession {
         if (useRata) player.roundFlags.amigoRataUsedThisRound = true;
         const payAmt = useRata ? Math.max(0, fullCostD - 1) : fullCostD;
         if (payAmt > 0) loseResource(player, 'D', payAmt);
+        const loteriaTable = formatDiceTableFromOutcomes(
+          space.params as Record<string, PartialResources & { draw?: number }> | undefined,
+        );
         const roll = await this.roll1d6Interactive(
           player,
           'turn_board',
           'Lotería de Navidad',
           (r) => r <= 3,
+          loteriaTable,
+          'Casilla 16 — Lotería de Navidad',
         );
         const prize = lookupDiceRange(space.params, roll) ?? {};
         await this.applyDeltaInteractive(player, prize, {
           source: 'board',
           contextLabel: 'Lotería de Navidad',
         });
+        const snap = this.logger.snapshotSingle(player, before);
         this.logger.log(
           this.state.round,
           this.state.currentAge,
@@ -2436,8 +2583,26 @@ export class InteractiveGameSession {
           player,
           'Casilla 16: Lotería de Navidad',
           `${player.label} juega a la Lotería${useRata ? ' (El Amigo Rata ignora 1 D)' : ` (paga ${payAmt} D)`} y saca ${roll}.`,
-          this.logger.snapshotSingle(player, before),
+          snap,
         );
+        if (this.isHuman(player)) {
+          const deltas = this.extractDeltas(snap);
+          const prizeText =
+            Object.keys(prize).length > 0
+              ? Object.entries(prize)
+                  .map(([k, v]) => `+${v} ${RESOURCE_LABELS[k as ResourceKey]}`)
+                  .join(', ')
+              : 'sin premio';
+          await this.askHuman({
+            kind: 'dice_outcome',
+            player,
+            title: 'Lotería de Navidad',
+            diceValue: roll,
+            diceTable: loteriaTable,
+            outcomeText: `Has sacado un ${roll}: ${prizeText}.`,
+            deltas,
+          });
+        }
       } else {
         await this.applyDeltaInteractive(player, skipGain, { source: 'board' });
         this.logger.log(
@@ -2739,18 +2904,30 @@ export class InteractiveGameSession {
 
     // 1. Pacto
     if (def.type === 'pacto') {
-      let plan: PactProposalPlan | null = null;
+      let plan: (PactProposalPlan & { isUpgradeLvl2?: boolean }) | null = null;
       if (this.isHuman(player)) {
-        const proposals = getLegalPactProposals(this.state, player, card);
-        if (proposals.length === 0) return 'cancelled';
+        const diag = getPactProposalDiagnostics(this.state, player, card);
+        if (diag.proposals.length === 0) {
+          await this.askHuman({
+            kind: 'notice',
+            player,
+            title: `No puedes jugar "${card.displayName}"`,
+            message: diag.blockedReason ?? 'No hay ninguna propuesta válida disponible para este Pacto ahora mismo.',
+            bullets: diag.partnerReasons.map((r) => `${r.partnerLabel}: ${r.reason}`),
+            tone: 'warn',
+            card,
+          });
+          return 'cancelled';
+        }
         const idx = await this.askHuman({
           kind: 'propose_pact',
           player,
           card,
-          proposals,
+          proposals: diag.proposals,
+          partnerReasons: diag.partnerReasons,
         });
         if (idx === null) return 'cancelled';
-        plan = proposals[idx] ?? null;
+        plan = diag.proposals[idx] ?? null;
       } else {
         plan = choosePactAssignment(this.state, player, card);
       }
@@ -2759,6 +2936,16 @@ export class InteractiveGameSession {
       const incomeRes = def.params!.income_resource as NormalResourceKey;
       const lvl1 = Number(def.params!.lvl1 ?? 1);
       const lvl2 = Number(def.params!.lvl2 ?? 2);
+      const isUpgradeLvl2 = Boolean(
+        this.state.pacts.find(
+          (p) =>
+            p.cardId === def.id &&
+            p.members.length === 2 &&
+            p.members.includes(player.id) &&
+            p.members.includes(plan!.partner.id) &&
+            p.level === 1,
+        ),
+      );
 
       let accepted: boolean;
       if (this.isHuman(plan.partner)) {
@@ -2771,6 +2958,7 @@ export class InteractiveGameSession {
           incomeResource: incomeRes,
           lvl1,
           lvl2,
+          isUpgradeLvl2,
         });
       } else {
         accepted = doesPartnerAcceptPact(this.state, plan, incomeRes);
@@ -2778,7 +2966,8 @@ export class InteractiveGameSession {
 
       if (!accepted) {
         const before = cloneResources(player.resources);
-        if (player.character.weakness.code === 'on_perreria_or_pact_rejected') {
+        const influencerHit = player.character.weakness.code === 'on_perreria_or_pact_rejected';
+        if (influencerHit) {
           loseResource(player, 'SM', 1);
         }
         this.logger.log(
@@ -2791,6 +2980,19 @@ export class InteractiveGameSession {
           this.logger.snapshotSingle(player, before),
         );
         this.emit();
+        if (this.isHuman(player)) {
+          await this.askHuman({
+            kind: 'notice',
+            player,
+            title: 'Propuesta de Pacto rechazada',
+            message: `${plan.partner.label} (${plan.partner.character.name}) ha rechazado tu propuesta de "${card.displayName}". Conservas la carta en tu mano y puedes elegir otra acción.`,
+            bullets: influencerHit
+              ? ['Debilidad de La Influencer: pierdes -1 Salud Mental por el rechazo.']
+              : undefined,
+            tone: 'warn',
+            card,
+          });
+        }
         return 'pact_rejected';
       }
 
@@ -3181,6 +3383,9 @@ export class InteractiveGameSession {
     }
 
     if (code === 'dice_1d6') {
+      const diceTable = formatDiceTableFromOutcomes(
+        params as Record<string, PartialResources & { draw?: number }>,
+      );
       const roll = await this.roll1d6Interactive(
         player,
         'turn_cards',
@@ -3189,6 +3394,8 @@ export class InteractiveGameSession {
           const out = lookupDiceRange(params, r);
           return !out || Object.values(out).some((v) => typeof v === 'number' && v < 0);
         },
+        diceTable,
+        `Carta de dado — ${card.displayName}`,
       );
       const outcome = lookupDiceRange(params, roll) ?? {};
       const { draw, ...resDelta } = outcome;
@@ -3208,6 +3415,7 @@ export class InteractiveGameSession {
         const drawn = drawCards(this.state, player, draw, this.rng, this.logger, 'turn_cards');
         drawNote = `, roba ${drawn} carta(s)`;
       }
+      const snap = this.logger.snapshotSingle(player, before);
       this.logger.log(
         this.state.round,
         this.state.currentAge,
@@ -3215,8 +3423,24 @@ export class InteractiveGameSession {
         player,
         `Oportunidad (Dado): ${card.displayName}`,
         `${player.label} tira 1d6 y saca ${roll}${drawNote}.${overflowStr ? ` [${overflowStr}]` : ''}`,
-        this.logger.snapshotSingle(player, before),
+        snap,
       );
+      if (this.isHuman(player)) {
+        const deltas = this.extractDeltas(snap);
+        const deltaText =
+          deltas.length > 0
+            ? deltas.map((d) => `${d.diff > 0 ? '+' : ''}${d.diff} ${RESOURCE_LABELS[d.key]}`).join(', ')
+            : 'Sin cambio de recursos';
+        await this.askHuman({
+          kind: 'dice_outcome',
+          player,
+          title: card.displayName,
+          diceValue: roll,
+          diceTable,
+          outcomeText: `Has sacado un ${roll}: ${deltaText}${drawNote}.${overflowStr ? ` (${overflowStr})` : ''}`,
+          deltas,
+        });
+      }
       return;
     }
 
@@ -3322,6 +3546,7 @@ export class InteractiveGameSession {
     finalAttacker: PlayerState;
     finalTarget: PlayerState;
     reboundCount: number;
+    hadShieldWindow: boolean;
   }> {
     let currentAttacker = initialAttacker;
     let currentTarget = initialTarget;
@@ -3345,12 +3570,24 @@ export class InteractiveGameSession {
           'Inmunidad pasiva',
           `${currentTarget.label} ignora "${card.displayName}" gracias a Piso en propiedad.`,
         );
-        return { cancelled: true, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+        return {
+          cancelled: true,
+          finalAttacker: currentAttacker,
+          finalTarget: currentTarget,
+          reboundCount,
+          hadShieldWindow: false,
+        };
       }
 
       const legalShields = getLegalShieldsForPerreria(currentTarget, card, isPunaladaPlanB);
       if (legalShields.length === 0) {
-        return { cancelled: false, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+        return {
+          cancelled: false,
+          finalAttacker: currentAttacker,
+          finalTarget: currentTarget,
+          reboundCount,
+          hadShieldWindow: false,
+        };
       }
 
       let chosen: CardInstance | null = null;
@@ -3371,7 +3608,13 @@ export class InteractiveGameSession {
       }
 
       if (!chosen) {
-        return { cancelled: false, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+        return {
+          cancelled: false,
+          finalAttacker: currentAttacker,
+          finalTarget: currentTarget,
+          reboundCount,
+          hadShieldWindow: true,
+        };
       }
 
       discardCardFromHand(this.state, currentTarget, chosen.uid);
@@ -3399,7 +3642,13 @@ export class InteractiveGameSession {
             phase: 'reaction',
           });
           if (!this.isHuman(currentTarget)) await this.pauseBot(0.8);
-          return { cancelled: true, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+          return {
+            cancelled: true,
+            finalAttacker: currentAttacker,
+            finalTarget: currentTarget,
+            reboundCount,
+            hadShieldWindow: true,
+          };
         }
         reboundCount += 1;
         this.state.metrics.reboundsTriggered += 1;
@@ -3493,10 +3742,22 @@ export class InteractiveGameSession {
         phase: 'reaction',
       });
       if (!this.isHuman(currentTarget)) await this.pauseBot(0.8);
-      return { cancelled: true, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+      return {
+        cancelled: true,
+        finalAttacker: currentAttacker,
+        finalTarget: currentTarget,
+        reboundCount,
+        hadShieldWindow: true,
+      };
     }
 
-    return { cancelled: false, finalAttacker: currentAttacker, finalTarget: currentTarget, reboundCount };
+    return {
+      cancelled: false,
+      finalAttacker: currentAttacker,
+      finalTarget: currentTarget,
+      reboundCount,
+      hadShieldWindow: false,
+    };
   }
 
   private async resolvePerreriaInteractive(
@@ -3569,15 +3830,33 @@ export class InteractiveGameSession {
       await this.applyDeltaInteractive(target, params as PartialResources, { source: 'perreria' });
       detail = `${target.label} (rival más rico) sufre "${card.displayName}".`;
     } else if (code === 'target_dice_1d6') {
+      const diceTable = formatDiceTableFromOutcomes(
+        params as Record<string, PartialResources & { draw?: number }>,
+      );
       const roll = await this.roll1d6Interactive(
         finalAttacker,
         'turn_cards',
-        card.displayName,
+        `${card.displayName} (sobre ${target.label})`,
         (r) => r <= 2,
+        diceTable,
+        `Perrería de dado — ${card.displayName}`,
       );
       const outcome = lookupDiceRange(params, roll) ?? {};
       await this.applyDeltaInteractive(target, outcome, { source: 'perreria' });
       detail = `${finalAttacker.label} saca ${roll} en 1d6 con "${card.displayName}" sobre ${target.label}.`;
+      if (this.isHuman(finalAttacker)) {
+        const targetSnap = this.logger.snapshotSingle(target, beforeTarget);
+        const deltas = this.extractDeltas(targetSnap);
+        await this.askHuman({
+          kind: 'dice_outcome',
+          player: finalAttacker,
+          title: `${card.displayName} (sobre ${target.label})`,
+          diceValue: roll,
+          diceTable,
+          outcomeText: detail,
+          deltas,
+        });
+      }
     } else if (code === 'block_pact_income_others_else_discard_1') {
       const targetPact = this.state.pacts.find(
         (p) => p.members.includes(target.id) && !p.members.includes(finalAttacker.id),
@@ -3617,6 +3896,18 @@ export class InteractiveGameSession {
       detail,
       snapshots,
     );
+
+    if (this.isHuman(target) && !stack.hadShieldWindow && finalAttacker.id !== target.id) {
+      await this.askHuman({
+        kind: 'attack_impact',
+        player: target,
+        attacker: finalAttacker,
+        card,
+        outcomeText: detail,
+        deltas: this.extractDeltas(snapshots),
+        noShieldNote: 'No tienes ningún Escudo compatible en mano para detener este ataque.',
+      });
+    }
   }
 
   private async resolvePunaladaInteractive(
@@ -3700,19 +3991,32 @@ export class InteractiveGameSession {
         }
       }
 
+      const punSnaps = [
+        ...this.logger.snapshotSingle(winner, beforeWinner),
+        ...this.logger.snapshotSingle(expelled, beforeExpelled),
+      ];
+      const punDetail = `${winner.label} expulsa a ${expelled.label} de "${chosenPact.name}" (queda en solitario a Nivel 1) y ${stolenNote}.`;
       this.logger.log(
         this.state.round,
         this.state.currentAge,
         'turn_cards',
         winner,
         'Puñalada trapera (Traición)',
-        `${winner.label} expulsa a ${expelled.label} de "${chosenPact.name}" (queda en solitario a Nivel 1) y ${stolenNote}.`,
-        [
-          ...this.logger.snapshotSingle(winner, beforeWinner),
-          ...this.logger.snapshotSingle(expelled, beforeExpelled),
-        ],
+        punDetail,
+        punSnaps,
       );
       this.emit();
+      if (this.isHuman(expelled) && !stack.hadShieldWindow && winner.id !== expelled.id) {
+        await this.askHuman({
+          kind: 'attack_impact',
+          player: expelled,
+          attacker: winner,
+          card,
+          outcomeText: punDetail,
+          deltas: this.extractDeltas(punSnaps),
+          noShieldNote: 'No tienes ningún Abogado picapleitos en mano para devolver esta Puñalada.',
+        });
+      }
       return 'resolved';
     }
 
@@ -3738,19 +4042,32 @@ export class InteractiveGameSession {
         }
       }
 
+      const planBSnaps = [
+        ...this.logger.snapshotSingle(player, beforeAtt),
+        ...this.logger.snapshotSingle(chosenVictim, beforeVic),
+      ];
+      const planBDetail = `${player.label} aplica Plan B sobre "${chosenPact.name}" de ${chosenVictim.label} y roba ${actualStolen} ${resKey}.`;
       this.logger.log(
         this.state.round,
         this.state.currentAge,
         'turn_cards',
         player,
         'Puñalada trapera (Plan B)',
-        `${player.label} aplica Plan B sobre "${chosenPact.name}" de ${chosenVictim.label} y roba ${actualStolen} ${resKey}.`,
-        [
-          ...this.logger.snapshotSingle(player, beforeAtt),
-          ...this.logger.snapshotSingle(chosenVictim, beforeVic),
-        ],
+        planBDetail,
+        planBSnaps,
       );
       this.emit();
+      if (this.isHuman(chosenVictim) && !stack.hadShieldWindow && player.id !== chosenVictim.id) {
+        await this.askHuman({
+          kind: 'attack_impact',
+          player: chosenVictim,
+          attacker: player,
+          card,
+          outcomeText: planBDetail,
+          deltas: this.extractDeltas(planBSnaps),
+          noShieldNote: 'No tienes ningún Abogado picapleitos en mano para anular este robo.',
+        });
+      }
     }
 
     return 'resolved';

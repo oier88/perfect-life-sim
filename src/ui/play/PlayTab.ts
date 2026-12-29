@@ -2,6 +2,11 @@ import type { CardInstance, GameData, HitoDef, PlayerState, ResourceKey } from '
 import { getHandLimit } from '../../engine/resources';
 import { evaluatePlayerScore, getPlayerSfThreshold } from '../../engine/scoring';
 import { InteractiveGameSession, SessionAbortedError } from '../../engine/interactive/session';
+import {
+  generateFreshSeed,
+  getComboCompatibleUids,
+  isValidComboSelection,
+} from '../../engine/interactive/helpers';
 import type {
   CardTextsData,
   DecisionController,
@@ -51,6 +56,7 @@ export interface PlayTabState {
   playerCount: number;
   selectedCharacterId: string;
   seed: string;
+  seedManuallyEdited: boolean;
   speed: GameSpeed;
   // Multiplayer Host/Guest
   mpRole: 'solo' | 'host' | 'guest';
@@ -91,7 +97,8 @@ export function createInitialPlayState(): PlayTabState {
     screen: 'home',
     playerCount: 4,
     selectedCharacterId: '',
-    seed: `partida-${Math.floor(Math.random() * 90000 + 10000)}`,
+    seed: generateFreshSeed(),
+    seedManuallyEdited: false,
     speed: 'normal',
     mpRole: 'solo',
     hostName: 'Anfitrión',
@@ -331,6 +338,8 @@ function renderHomeScreen(
   container.querySelector('#btn-home-solo')!.addEventListener('click', () => {
     playState.errorMessage = null;
     playState.mpRole = 'solo';
+    playState.seed = generateFreshSeed();
+    playState.seedManuallyEdited = false;
     playState.screen = 'solo_setup';
     rerender();
   });
@@ -479,6 +488,7 @@ function renderSoloSetupScreen(
 
   container.querySelector<HTMLInputElement>('#play-seed')!.addEventListener('input', (ev) => {
     playState.seed = (ev.target as HTMLInputElement).value;
+    playState.seedManuallyEdited = true;
   });
 
   container.querySelectorAll<HTMLButtonElement>('[data-char-id]').forEach((btn) => {
@@ -501,7 +511,9 @@ function startSoloGame(
   const prevCount = playState.playerCount;
   const prevChar = playState.selectedCharacterId;
   const prevSpeed = playState.speed;
-  const prevSeed = playState.seed.trim() || `partida-${Date.now()}`;
+  const prevSeed = playState.seedManuallyEdited && playState.seed.trim()
+    ? playState.seed.trim()
+    : generateFreshSeed();
 
   abortActivePlaySession(playState);
   playState.mpRole = 'solo';
@@ -509,6 +521,7 @@ function startSoloGame(
   playState.selectedCharacterId = prevChar;
   playState.speed = prevSpeed;
   playState.seed = prevSeed;
+  playState.seedManuallyEdited = false;
   playState.screen = 'playing';
 
   const controller: DecisionController = {
@@ -1059,22 +1072,16 @@ function renderActiveTabletop(
     .filter((c): c is CardInstance => Boolean(c));
 
   const firstSelected = selectedCards[0] ?? null;
-  const comboCompatibleSet = new Set<string>();
-  if (isCardPhase && !playState.discardMode && firstSelected && firstSelected.def.type === 'bombilla') {
-    for (const c of human.hand) {
-      if (c.uid !== firstSelected.uid && c.def.type === 'bombilla' && c.def.icon === firstSelected.def.icon) {
-        comboCompatibleSet.add(c.uid);
-      }
-    }
-  }
+  const comboCompatibleSet =
+    isCardPhase && !playState.discardMode && firstSelected
+      ? getComboCompatibleUids(state, human, firstSelected)
+      : new Set<string>();
 
   let cardPhaseBarHtml = '';
   if (isCardPhase) {
     const canPlaySingle = !playState.discardMode && selectedCards.length === 1;
     const canPlayCombo =
-      !playState.discardMode &&
-      (selectedCards.length === 2 || selectedCards.length === 3) &&
-      selectedCards.every((c) => c.def.type === 'bombilla' && c.def.icon === selectedCards[0].def.icon);
+      !playState.discardMode && isValidComboSelection(state, human, selectedCards);
     const canConfirmDiscard = playState.discardMode && selectedCards.length === discardRatio;
 
     const coachWarning =
@@ -1091,7 +1098,7 @@ function renderActiveTabletop(
               ${
                 playState.discardMode
                   ? `Selecciona ${discardRatio} ${discardRatio === 1 ? 'carta' : 'cartas'} para descartar y robar 1.`
-                  : 'Selecciona 1 carta para jugar, o 2–3 Oportunidades del mismo bloque para un Combo.'
+                  : 'Selecciona 1 carta para jugar, o 2–3 cartas jugables del mismo bloque/color (Oportunidades, Perrerías, etc.) para un Combo.'
               }
             </span>
           </div>
@@ -1547,13 +1554,8 @@ function renderActiveTabletop(
               playState.selectedCardUids = [uid];
             } else {
               const first = human.hand.find((c) => c.uid === playState.selectedCardUids[0]);
-              if (
-                first &&
-                first.def.type === 'bombilla' &&
-                card.def.type === 'bombilla' &&
-                first.def.icon === card.def.icon &&
-                playState.selectedCardUids.length < 3
-              ) {
+              const compat = first ? getComboCompatibleUids(state, human, first) : new Set<string>();
+              if (first && compat.has(card.uid) && playState.selectedCardUids.length < 3) {
                 playState.selectedCardUids.push(uid);
               } else {
                 playState.selectedCardUids = [uid];
@@ -1726,14 +1728,18 @@ function renderRivalDetailModal(
                   ${rival.hitos
                     .map((h) => {
                       const entry = texts?.hitos?.[h.id];
+                      const isHogar = h.tags.includes('hogar');
                       return `
-                        <div style="padding:8px 10px; border-radius:8px; background:var(--surface-subtle); border:1px solid var(--border);">
-                          <div style="display:flex; justify-content:space-between; gap:8px;">
+                        <button type="button" class="owned-hito-chip" data-inspect-hito="${escapeHtml(h.id)}">
+                          <div style="display:flex; justify-content:space-between; gap:8px; width:100%;">
                             <strong style="font-size:12.5px;">${escapeHtml(h.name)}</strong>
-                            <span class="badge badge-accent">${h.pts} pts</span>
+                            <span style="display:inline-flex; gap:4px; align-items:center;">
+                              ${isHogar ? '<span class="badge badge-ok">Hogar</span>' : ''}
+                              <span class="badge badge-accent">+${h.pts} pts</span>
+                            </span>
                           </div>
-                          ${entry ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">${escapeHtml(entry.mechanic)}</div>` : ''}
-                        </div>
+                          ${entry ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:3px; text-align:left;">${escapeHtml(entry.mechanic)}</div>` : ''}
+                        </button>
                       `;
                     })
                     .join('')}
