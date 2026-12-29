@@ -58,6 +58,7 @@ export function resolveCardPhase(
     const action = chooseCardPhaseAction(state, player);
 
     if (action.kind === 'pass') {
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.pass += 1;
       if (player.character.weakness.code === 'pass_card_phase_penalty') {
         const before = cloneResources(player.resources);
         const lossSM = Number((player.character.weakness.loss as PartialResources | undefined)?.SM ?? 1);
@@ -85,6 +86,7 @@ export function resolveCardPhase(
     }
 
     if (action.kind === 'discard_draw') {
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.discard += 1;
       const names = action.cards.map((c) => c.displayName).join(', ');
       for (const c of action.cards) {
         discardCardFromHand(state, player, c.uid);
@@ -104,6 +106,7 @@ export function resolveCardPhase(
 
     if (action.kind === 'play_single') {
       if (action.card.def.type === 'pacto' && rejectedPactUids.has(action.card.uid)) {
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.pass += 1;
         // Evitar reintentar el mismo pacto rechazado
         logger.log(
           state.round,
@@ -120,6 +123,7 @@ export function resolveCardPhase(
         rejectedPactUids.add(action.card.uid);
         continue;
       }
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.single += 1;
       return;
     }
 
@@ -127,8 +131,13 @@ export function resolveCardPhase(
       const comboSize = action.cards.length;
       const icon = action.cards[0].def.icon;
 
-      if (comboSize === 2) state.metrics.combos2 += 1;
-      else if (comboSize === 3) state.metrics.combos3 += 1;
+      if (comboSize === 2) {
+        state.metrics.combos2 += 1;
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo2 += 1;
+      } else if (comboSize === 3) {
+        state.metrics.combos3 += 1;
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo3 += 1;
+      }
 
       logger.log(
         state.round,
@@ -266,6 +275,18 @@ export function playSingleCard(
       plan.upgradePact.level = 2;
       state.metrics.pactsUpgradedLvl2 += 1;
     } else {
+      const dt = state.metrics.deepTelemetry;
+      if (dt) {
+        const hasSoloSameType = state.pacts.some(
+          (p) =>
+            p.cardId === def.id &&
+            p.members.length === 1 &&
+            (p.members[0] === player.id || p.members[0] === plan.partner.id),
+        );
+        if (hasSoloSameType) {
+          dt.soloPactThenNewSharedSameType += 1;
+        }
+      }
       state.nextPactSeq += 1;
       const newPact: PactInstance = {
         uid: `pact_${state.nextPactSeq}`,
@@ -280,6 +301,17 @@ export function playSingleCard(
       };
       state.pacts.push(newPact);
       state.metrics.pactsCreated += 1;
+      if (dt) {
+        if (state.pacts.length > dt.maxSimultaneousPactsTable) {
+          dt.maxSimultaneousPactsTable = state.pacts.length;
+        }
+        for (const pid of [player.id, plan.partner.id]) {
+          const count = state.pacts.filter((p) => p.members.includes(pid)).length;
+          if (count > dt.maxSimultaneousPactsPerPlayer[pid]) {
+            dt.maxSimultaneousPactsPerPlayer[pid] = count;
+          }
+        }
+      }
     }
 
     const changes: ResourceChangeSnapshot[] = [

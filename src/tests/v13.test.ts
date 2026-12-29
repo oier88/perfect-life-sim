@@ -13,7 +13,7 @@ import {
   computeEffectiveHitoCost,
 } from '../engine/bot';
 import type { ReactionContext } from '../engine/reactions';
-import { createTestState, giveHito, loadRealGameData, loadV131GameData, makeCardInstance } from './helpers';
+import { createTestState, giveHito, loadV131GameData, loadV132GameData, makeCardInstance } from './helpers';
 
 describe('Reglas y 4 nuevos Hitos de Perfect Life v1.3', () => {
   it('impone el tope de 4 Hitos por jugador (en Mercado y en Chollo en Wallapop -> +1 D)', () => {
@@ -348,7 +348,7 @@ describe('Reglas y 4 nuevos Hitos de Perfect Life v1.3', () => {
   });
 
   it('v1.3.2: aplica exactamente los ajustes de Hitos, renombrados cosméticos y alinea 100% con card_texts_v1.3.2.json', () => {
-    const data = loadRealGameData();
+    const data = loadV132GameData();
     const report = validateGameData(data);
     expect(report.valid).toBe(true);
     expect(report.errors).toHaveLength(0);

@@ -1857,13 +1857,27 @@ function renderFinalScorePanel(
   const scores = snapshot.finalScores ?? [];
   if (scores.length === 0) return '';
   const winner = scores[0];
+  const winnerNormal =
+    winner.finalResources.D + winner.finalResources.TL + winner.finalResources.SM;
+  const coWinners = scores.filter(
+    (sc) =>
+      sc.totalScore === winner.totalScore &&
+      sc.hitosCount === winner.hitosCount &&
+      sc.finalResources.SF === winner.finalResources.SF &&
+      sc.finalResources.D + sc.finalResources.TL + sc.finalResources.SM === winnerNormal,
+  );
+  const headline =
+    coWinners.length > 1
+      ? `Victoria compartida: <strong>${coWinners.map((w) => escapeHtml(w.playerLabel)).join(' y ')}</strong> con <strong>${winner.totalScore} puntos</strong>.`
+      : `Ganador: <strong>${escapeHtml(winner.playerLabel)}</strong> (${escapeHtml(winner.characterName)}) con <strong>${winner.totalScore} puntos</strong>.`;
+
   return `
     <div class="panel-surface" style="border-color:var(--accent);">
       <div class="panel-header-row" style="margin-bottom:12px;">
         <div>
           <h2 class="panel-title" style="font-size:22px;">Jubilación (65 años) — Clasificación Final</h2>
           <p style="margin:4px 0 0; font-size:13px; color:var(--text-muted);">
-            Ganador: <strong>${escapeHtml(winner.playerLabel)}</strong> (${escapeHtml(winner.characterName)}) con <strong>${winner.totalScore} puntos</strong>.
+            ${headline}
           </p>
         </div>
         <button type="button" class="btn btn-primary" id="btn-play-again">Volver al inicio</button>
@@ -1877,7 +1891,7 @@ function renderFinalScorePanel(
               <th>Jugador</th>
               <th>Personaje</th>
               <th>Sueño Secreto</th>
-              <th>Recursos</th>
+              <th>Recursos (D+TL+SM)</th>
               <th>Pts Rec.</th>
               <th>Pts Hitos</th>
               <th>Bonus Sueño</th>
@@ -1888,21 +1902,23 @@ function renderFinalScorePanel(
           <tbody>
             ${scores
               .map((sc, idx) => {
-                const p = snapshot.state.players.find((pl) => pl.id === sc.playerId);
                 const dreamEntry = texts?.secret_dreams?.[sc.dreamId];
                 const isMe = sc.playerId === snapshot.humanPlayerId;
+                const fr = sc.finalResources;
+                const normSum = fr.D + fr.TL + fr.SM;
+                const isCoWinner = coWinners.some((w) => w.playerId === sc.playerId);
                 return `
                   <tr style="${isMe ? 'background:var(--accent-soft);' : ''}">
-                    <td><strong>#${idx + 1}</strong></td>
+                    <td><strong>#${isCoWinner ? 1 : idx + 1}</strong></td>
                     <td><strong>${escapeHtml(sc.playerLabel)}</strong></td>
                     <td>${escapeHtml(sc.characterName)}</td>
                     <td title="${escapeHtml(dreamEntry?.mechanic ?? '')}">
                       ${escapeHtml(sc.dreamName)}
                       <span class="badge ${sc.objectiveMet ? 'badge-ok' : ''}" style="margin-left:4px;">${sc.objectiveMet ? 'Cumplido' : 'No'}</span>
                     </td>
-                    <td>${p ? `D:${p.resources.D} TL:${p.resources.TL} SM:${p.resources.SM} SF:${p.resources.SF}` : '-'}</td>
+                    <td>D:${fr.D} TL:${fr.TL} SM:${fr.SM} SF:${fr.SF} <span class="badge" style="margin-left:3px;">Σ${normSum}</span></td>
                     <td>${sc.resourcePoints}</td>
-                    <td>${sc.hitosPointsFinal}</td>
+                    <td>${sc.hitosPointsFinal} (${sc.hitosCount})</td>
                     <td>+${sc.objectiveBonusPoints}</td>
                     <td style="color:${sc.sfPenaltyFinal > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${sc.sfPenaltyFinal > 0 ? `-${sc.sfPenaltyFinal}` : '0'}</td>
                     <td><strong style="font-size:15px;">${sc.totalScore}</strong></td>
@@ -1912,6 +1928,9 @@ function renderFinalScorePanel(
               .join('')}
           </tbody>
         </table>
+      </div>
+      <div style="margin-top:10px; font-size:11.5px; color:var(--text-subtle);">
+        Criterios de desempate: 1.º Mayor puntuación total · 2.º Más Hitos de Vida · 3.º Mayor Salud Física final · 4.º Mayor suma de recursos normales (Dinero + Tiempo Libre + Salud Mental). Si persiste, victoria compartida.
       </div>
     </div>
   `;

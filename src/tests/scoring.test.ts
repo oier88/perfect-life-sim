@@ -30,6 +30,7 @@ describe('Puntuación final en orden estricto y criterios v1.0 / v1.1', () => {
       'solo-pact-dream',
       ['tradicional', 'coach_linkedin'],
       ['vida_en_pareja', 'alma_libre'],
+      'v132',
     );
     const p0 = state.players[0];
     const p1 = state.players[1];
@@ -86,6 +87,7 @@ describe('Puntuación final en orden estricto y criterios v1.0 / v1.1', () => {
       'strict-scoring-v11',
       ['tradicional', 'coach_linkedin'],
       ['equilibrista', 'eterna_juventud'],
+      'v132',
     );
     const p0 = state.players[0];
     const p1 = state.players[1];

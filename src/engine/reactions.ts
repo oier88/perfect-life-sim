@@ -216,6 +216,9 @@ export function resolvePerreriaReactionStack(
       // Rebote de Puñalada trapera sobre el mismo pacto compartido
       reboundCount += 1;
       ctx.state.metrics.reboundsTriggered += 1;
+      if (ctx.state.metrics.deepTelemetry && reboundCount > ctx.state.metrics.deepTelemetry.maxReboundChainAbogado) {
+        ctx.state.metrics.deepTelemetry.maxReboundChainAbogado = reboundCount;
+      }
       ctx.logger.log(
         ctx.state.round,
         ctx.state.currentAge,
@@ -234,6 +237,9 @@ export function resolvePerreriaReactionStack(
     if (shieldCode === 'react_rebound_perreria') {
       reboundCount += 1;
       ctx.state.metrics.reboundsTriggered += 1;
+      if (ctx.state.metrics.deepTelemetry && reboundCount > ctx.state.metrics.deepTelemetry.maxReboundChainPerreria) {
+        ctx.state.metrics.deepTelemetry.maxReboundChainPerreria = reboundCount;
+      }
       ctx.logger.log(
         ctx.state.round,
         ctx.state.currentAge,

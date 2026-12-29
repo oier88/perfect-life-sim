@@ -413,13 +413,8 @@ export function computeFinalScoring(
     };
   });
 
-  // Paso 5: Desempate (Total -> Hitos -> SF -> orden de asiento determinista)
-  breakdowns.sort((a, b) => {
-    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
-    if (b.hitosCount !== a.hitosCount) return b.hitosCount - a.hitosCount;
-    if (b.finalResources.SF !== a.finalResources.SF) return b.finalResources.SF - a.finalResources.SF;
-    return a.playerId - b.playerId;
-  });
+  // Paso 5: Desempate (Total -> Hitos -> SF -> suma de recursos normales D+TL+SM -> asiento determinista)
+  breakdowns.sort(compareScoreBreakdowns);
 
   breakdowns.forEach((b, idx) => {
     b.rank = idx + 1;
@@ -427,14 +422,32 @@ export function computeFinalScoring(
   });
 
   const winner = breakdowns[0];
+  const winnerNormalSum = getNormalResourcesTotal(winner.finalResources);
   logger.log(
     endRound,
     state.currentAge,
     'scoring',
     null,
     'Paso 5: Resultado final',
-    `Ganador: ${winner.playerLabel} (${winner.characterName} | ${winner.dreamName}) con ${winner.totalScore} pts (${winner.hitosCount} Hitos, ${winner.finalResources.SF} SF).`,
+    `Ganador: ${winner.playerLabel} (${winner.characterName} | ${winner.dreamName}) con ${winner.totalScore} pts (${winner.hitosCount} Hitos, ${winner.finalResources.SF} SF, ${winnerNormalSum} rec. normales).`,
   );
 
   return breakdowns;
+}
+
+export function getNormalResourcesTotal(res: Resources): number {
+  return res.D + res.TL + res.SM;
+}
+
+export function compareScoreBreakdowns(
+  a: PlayerScoreBreakdown,
+  b: PlayerScoreBreakdown,
+): number {
+  if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+  if (b.hitosCount !== a.hitosCount) return b.hitosCount - a.hitosCount;
+  if (b.finalResources.SF !== a.finalResources.SF) return b.finalResources.SF - a.finalResources.SF;
+  const normalDiff =
+    getNormalResourcesTotal(b.finalResources) - getNormalResourcesTotal(a.finalResources);
+  if (normalDiff !== 0) return normalDiff;
+  return a.playerId - b.playerId;
 }

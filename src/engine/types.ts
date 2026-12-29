@@ -224,6 +224,31 @@ export interface CardUsageStats {
   discardedOther: number;
 }
 
+export interface DeepAuditTelemetry {
+  peakResources: Array<{ D: number; TL: number; SM: number }>;
+  sfOverflowCount: number[];
+  draftOfferedByDream: Record<string, number>;
+  draftChosenByDream: Record<string, number>;
+  maxSimultaneousPactsPerPlayer: number[];
+  maxSimultaneousPactsTable: number;
+  soloPactThenNewSharedSameType: number;
+  maxReboundChainAbogado: number;
+  maxReboundChainPerreria: number;
+  cardPhaseActions: {
+    single: number;
+    combo2: number;
+    combo3: number;
+    discard: number;
+    pass: number;
+  };
+  boardExchangeChoices: {
+    exchange: number;
+    planBResource: number;
+    planBDraw: number;
+  };
+  hitosOwnedByPlayer?: string[][];
+}
+
 export interface GameMetrics {
   pactsCreated: number;
   pactsUpgradedLvl2: number;
@@ -242,6 +267,8 @@ export interface GameMetrics {
   hitosAllBoughtRound: number | null;
   /** Telemetría opcional por ID de carta (activa solo cuando trackCardStats = true) */
   cardStats?: Record<string, CardUsageStats>;
+  /** Telemetría profunda opcional para auditoría masiva (activa solo cuando deepTelemetry = true) */
+  deepTelemetry?: DeepAuditTelemetry;
 }
 
 export interface PlayerScoreBreakdown {

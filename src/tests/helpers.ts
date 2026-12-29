@@ -5,6 +5,7 @@ import { SeededRNG } from '../engine/prng';
 import { AuditLogger } from '../engine/logger';
 import { createInitialGameState } from '../engine/simulator';
 
+let cachedV133: GameData | null = null;
 let cachedV132: GameData | null = null;
 let cachedV131: GameData | null = null;
 let cachedV12: GameData | null = null;
@@ -12,6 +13,14 @@ let cachedV11: GameData | null = null;
 let cachedV10: GameData | null = null;
 
 export function loadRealGameData(): GameData {
+  if (!cachedV133) {
+    const jsonPath = resolve(process.cwd(), 'public/perfect_life_v1.3.3.json');
+    cachedV133 = JSON.parse(readFileSync(jsonPath, 'utf-8')) as GameData;
+  }
+  return structuredClone(cachedV133);
+}
+
+export function loadV132GameData(): GameData {
   if (!cachedV132) {
     const jsonPath = resolve(process.cwd(), 'public/perfect_life_v1.3.2.json');
     cachedV132 = JSON.parse(readFileSync(jsonPath, 'utf-8')) as GameData;
@@ -56,7 +65,7 @@ export function createTestState(
   seed = 'test-seed',
   fixedCharacterIds?: string[],
   fixedDreamIds?: string[],
-  version: 'v132' | 'v131' | 'v13' | 'v12' | 'v11' | 'v10' = 'v132',
+  version: 'v133' | 'v132' | 'v131' | 'v13' | 'v12' | 'v11' | 'v10' = 'v133',
 ): { state: GameState; rng: SeededRNG; logger: AuditLogger } {
   const data =
     version === 'v10'
@@ -67,7 +76,9 @@ export function createTestState(
           ? loadV12GameData()
           : version === 'v131'
             ? loadV131GameData()
-            : loadRealGameData();
+            : version === 'v132'
+              ? loadV132GameData()
+              : loadRealGameData();
   const rng = new SeededRNG(seed);
   const logger = new AuditLogger(true);
   const state = createInitialGameState(

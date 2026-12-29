@@ -128,6 +128,10 @@ export function gainResource(
   if (key !== 'SF') {
     player.resources[key] += amount;
     actualGained[key] = amount;
+    const dt = state.metrics.deepTelemetry;
+    if (dt && player.resources[key] > dt.peakResources[player.id][key]) {
+      dt.peakResources[player.id][key] = player.resources[key];
+    }
     return { actualGained, overflowed };
   }
 
@@ -154,10 +158,17 @@ export function gainResource(
     const chosen: NormalResourceKey[] = options.chooseOverflow
       ? options.chooseOverflow(state, player, overflowCount)
       : Array.from({ length: overflowCount }, () => 'D');
+    const dt = state.metrics.deepTelemetry;
+    if (dt) {
+      dt.sfOverflowCount[player.id] += 1;
+    }
     for (let i = 0; i < overflowCount; i++) {
       const targetKey = chosen[i] ?? 'D';
       player.resources[targetKey] += 1;
       overflowed[targetKey] = (overflowed[targetKey] ?? 0) + 1;
+      if (dt && player.resources[targetKey] > dt.peakResources[player.id][targetKey]) {
+        dt.peakResources[player.id][targetKey] = player.resources[targetKey];
+      }
     }
   }
 

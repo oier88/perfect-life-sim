@@ -29,8 +29,8 @@ import { normalizeRoomCode } from './net/multiplayer';
 type AppMode = 'play' | 'simulator';
 type SimTab = 'batch' | 'audit' | 'inspector';
 
-const DEFAULT_JSON_FILE = 'perfect_life_v1.3.2.json';
-const CARD_TEXTS_FILE = 'card_texts_v1.3.2.json';
+const DEFAULT_JSON_FILE = 'perfect_life_v1.3.3.json';
+const CARD_TEXTS_FILE = 'card_texts_v1.3.3.json';
 
 interface AppState {
   mode: AppMode;
@@ -204,6 +204,7 @@ function renderApp(): void {
 
         <div class="header-controls">
           <select id="select-remote-json" class="select" style="height:29px; font-size:12px;" aria-label="Versión de datos">
+            <option value="perfect_life_v1.3.3.json" ${appState.activeRemoteFile === 'perfect_life_v1.3.3.json' ? 'selected' : ''}>perfect_life_v1.3.3.json (v1.3.3)</option>
             <option value="perfect_life_v1.3.2.json" ${appState.activeRemoteFile === 'perfect_life_v1.3.2.json' ? 'selected' : ''}>perfect_life_v1.3.2.json (v1.3.2)</option>
             <option value="perfect_life_v1.3.json" ${appState.activeRemoteFile === 'perfect_life_v1.3.json' ? 'selected' : ''}>perfect_life_v1.3.json (v1.3.1)</option>
             <option value="perfect_life_v1.2.json" ${appState.activeRemoteFile === 'perfect_life_v1.2.json' ? 'selected' : ''}>perfect_life_v1.2.json (v1.2)</option>

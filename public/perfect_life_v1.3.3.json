@@ -1,0 +1,2137 @@
+{
+  "meta": {
+    "game": "Perfect Life",
+    "version": "1.3.3",
+    "players": {
+      "min": 2,
+      "max": 6
+    },
+    "rounds": 8,
+    "ages": [
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      55,
+      60
+    ],
+    "retirement_age": 65
+  },
+  "config": {
+    "starting_resources": {
+      "D": 2,
+      "TL": 2,
+      "SM": 2,
+      "SF": 10
+    },
+    "starting_hand_size": 4,
+    "base_hand_limit": 5,
+    "sf_cap": 10,
+    "sf_overflow_ratio": 1,
+    "sf_retirement_threshold": 8,
+    "aging_rounds": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "event_start_round": 2,
+    "hitos_market_size": 3,
+    "dice_movement": "2d6",
+    "combo_rules": {
+      "allowed_sizes": [
+        2,
+        3
+      ],
+      "size_3_draw_bonus": 1
+    },
+    "rotate_starting_player_min_players": 3,
+    "dream_draft_draw": 2,
+    "two_player_removed_dreams": [
+      "alma_libre",
+      "vida_en_pareja"
+    ],
+    "max_hitos_per_player": 4,
+    "max_hitos_per_market_visit": 2
+  },
+  "board": [
+    {
+      "index": 0,
+      "number": 1,
+      "name": "Mercado de Hitos",
+      "type": "corner",
+      "effect_code": "market",
+      "params": {
+        "exact_discount": 1
+      }
+    },
+    {
+      "index": 1,
+      "number": 2,
+      "name": "Horas extra",
+      "type": "exchange",
+      "icon": "economia",
+      "params": {
+        "pay": {
+          "TL": 1
+        },
+        "gain": {
+          "D": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 2,
+      "number": 3,
+      "name": "Trabajo tóxico bien pagado",
+      "type": "exchange",
+      "icon": "economia",
+      "params": {
+        "pay": {
+          "SM": 1
+        },
+        "gain": {
+          "D": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 3,
+      "number": 4,
+      "name": "Turno de noche",
+      "type": "exchange",
+      "icon": "economia",
+      "params": {
+        "pay": {
+          "SF": 1
+        },
+        "gain": {
+          "D": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 4,
+      "number": 5,
+      "name": "Chanchullo freelance",
+      "type": "dice",
+      "icon": "economia",
+      "params": {
+        "1-2": {
+          "SM": -1
+        },
+        "3-4": {
+          "D": 2
+        },
+        "5-6": {
+          "D": 3
+        }
+      }
+    },
+    {
+      "index": 5,
+      "number": 6,
+      "name": "Hacienda",
+      "type": "corner",
+      "effect_code": "tax_hacienda",
+      "params": {
+        "rate_per_5_D": 1,
+        "min_if_has_D": 1,
+        "alt_loss": {
+          "SM": -1
+        }
+      }
+    },
+    {
+      "index": 6,
+      "number": 7,
+      "name": "Comida a domicilio",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "D": 1
+        },
+        "gain": {
+          "TL": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 7,
+      "number": 8,
+      "name": "Procrastinar en el sofá",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "SM": 1
+        },
+        "gain": {
+          "TL": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 8,
+      "number": 9,
+      "name": "Trasnochar de series",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "SF": 1
+        },
+        "gain": {
+          "TL": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 9,
+      "number": 10,
+      "name": "Partido de pádel",
+      "type": "dice",
+      "icon": "ocio_salud",
+      "params": {
+        "1": {
+          "SF": -2
+        },
+        "2-3": {
+          "TL": 1
+        },
+        "4-6": {
+          "SF": 2
+        }
+      }
+    },
+    {
+      "index": 10,
+      "number": 11,
+      "name": "Crisis de los 40",
+      "type": "corner",
+      "effect_code": "crisis_40",
+      "params": {
+        "swap_1_to_1_max": 2,
+        "alt_draw": 2
+      }
+    },
+    {
+      "index": 11,
+      "number": 12,
+      "name": "Entrenador personal",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "D": 1
+        },
+        "gain": {
+          "SF": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 12,
+      "number": 13,
+      "name": "Salir a correr",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "TL": 1
+        },
+        "gain": {
+          "SF": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 13,
+      "number": 14,
+      "name": "Dieta estricta",
+      "type": "exchange",
+      "icon": "ocio_salud",
+      "params": {
+        "pay": {
+          "SM": 1
+        },
+        "gain": {
+          "SF": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 14,
+      "number": 15,
+      "name": "Escapada improvisada",
+      "type": "dice",
+      "icon": "ocio_salud",
+      "params": {
+        "1-2": {
+          "SM": -1
+        },
+        "3-4": {
+          "TL": 2
+        },
+        "5-6": {
+          "TL": 3
+        }
+      }
+    },
+    {
+      "index": 15,
+      "number": 16,
+      "name": "Lotería de Navidad",
+      "type": "corner",
+      "effect_code": "loteria",
+      "params": {
+        "6": {
+          "D": 4
+        },
+        "cost": {
+          "D": 1
+        },
+        "1-3": {},
+        "4-5": {
+          "D": 2
+        },
+        "skip_gain": {
+          "SM": 1
+        }
+      }
+    },
+    {
+      "index": 16,
+      "number": 17,
+      "name": "Sesión de spa",
+      "type": "exchange",
+      "icon": "relaciones",
+      "params": {
+        "pay": {
+          "D": 1
+        },
+        "gain": {
+          "SM": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 17,
+      "number": 18,
+      "name": "Siesta de 3 horas",
+      "type": "exchange",
+      "icon": "relaciones",
+      "params": {
+        "pay": {
+          "TL": 1
+        },
+        "gain": {
+          "SM": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 18,
+      "number": 19,
+      "name": "Cena con exceso de vino",
+      "type": "exchange",
+      "icon": "relaciones",
+      "params": {
+        "pay": {
+          "SF": 1
+        },
+        "gain": {
+          "SM": 2
+        },
+        "plan_b": "1_tile_resource_or_1_card"
+      }
+    },
+    {
+      "index": 19,
+      "number": 20,
+      "name": "Retiro espiritual",
+      "type": "dice",
+      "icon": "relaciones",
+      "params": {
+        "1-2": {
+          "D": -1
+        },
+        "3-4": {
+          "SM": 2
+        },
+        "5-6": {
+          "SM": 3
+        }
+      }
+    }
+  ],
+  "characters": [
+    {
+      "id": "tradicional",
+      "name": "El Tradicional",
+      "advantage": {
+        "code": "hogar_discount",
+        "value": 1
+      },
+      "weakness": {
+        "code": "no_hogar_at_round_5",
+        "loss": {
+          "SM": 2
+        }
+      }
+    },
+    {
+      "id": "criptobro",
+      "name": "El Criptobro",
+      "advantage": {
+        "code": "gamble_1d6_once_per_round",
+        "cost": {
+          "D": 1
+        },
+        "1-2": 0,
+        "3-4": 1,
+        "5-6": 3
+      },
+      "weakness": {
+        "code": "extra_loss_economy_negative_event",
+        "loss": {
+          "D": 1
+        }
+      }
+    },
+    {
+      "id": "amigo_rata",
+      "name": "El Amigo Rata",
+      "advantage": {
+        "code": "ignore_1_D_payment_per_round",
+        "scope": [
+          "event",
+          "board"
+        ]
+      },
+      "weakness": {
+        "code": "pact_entry_tax",
+        "extra_cost_options": [
+          "TL",
+          "SM"
+        ],
+        "amount": 1
+      }
+    },
+    {
+      "id": "coach_linkedin",
+      "name": "El Coach de LinkedIn",
+      "advantage": {
+        "code": "base_hand_limit",
+        "value": 6,
+        "starting_hand_size": 5
+      },
+      "weakness": {
+        "code": "pass_card_phase_penalty",
+        "loss": {
+          "SM": 1
+        }
+      }
+    },
+    {
+      "id": "montanero",
+      "name": "El Montañero",
+      "advantage": {
+        "code": "aging_save_1d6",
+        "success_on": [
+          5,
+          6
+        ]
+      },
+      "weakness": {
+        "code": "lvl2_money_hito_surcharge",
+        "extra_D": 1
+      }
+    },
+    {
+      "id": "influencer",
+      "name": "La Influencer",
+      "advantage": {
+        "code": "on_buy_hito_gain",
+        "gain": {
+          "D": 2
+        },
+        "max_per_round": 1
+      },
+      "weakness": {
+        "code": "on_perreria_or_pact_rejected",
+        "loss": {
+          "SM": 1
+        }
+      }
+    },
+    {
+      "id": "funcionaria",
+      "name": "La Funcionaria",
+      "advantage": {
+        "code": "immune_event_block_or_TL_loss"
+      },
+      "weakness": {
+        "code": "cannot_use_punalada_plan_b_or_econ_dice_cards"
+      }
+    },
+    {
+      "id": "hippie",
+      "name": "La Hippie",
+      "starting_override": {
+        "D": 0,
+        "TL": 3,
+        "SM": 3,
+        "SF": 10
+      },
+      "advantage": {
+        "code": "hito_substitute_1_D",
+        "with": [
+          "TL",
+          "SM"
+        ]
+      },
+      "weakness": {
+        "code": "starts_with_0_D"
+      }
+    },
+    {
+      "id": "perroflauta",
+      "name": "La Perroflauta",
+      "advantage": {
+        "code": "draw_2_if_low_D",
+        "max_D": 0
+      },
+      "weakness": {
+        "code": "banned_hitos",
+        "ids": [
+          "plan_pensiones",
+          "fondo_indexado"
+        ]
+      }
+    },
+    {
+      "id": "fiestera",
+      "name": "La Fiestera",
+      "starting_override": {
+        "D": 2,
+        "TL": 2,
+        "SM": 2,
+        "SF": 8
+      },
+      "advantage": {
+        "code": "on_play_ocio_or_relaciones",
+        "gain": {
+          "TL": 1
+        },
+        "max_per_round": 1
+      },
+      "weakness": {
+        "code": "starts_with_8_SF"
+      }
+    }
+  ],
+  "secret_dreams": [
+    {
+      "id": "rentista",
+      "name": "El Rentista",
+      "multipliers": {
+        "D": 2
+      },
+      "objective": {
+        "code": "min_hitos",
+        "count": 3
+      },
+      "bonus_pts": 2
+    },
+    {
+      "id": "que_me_quiten_lo_bailao",
+      "name": "Que me quiten lo bailao",
+      "multipliers": {
+        "TL": 2
+      },
+      "objective": {
+        "code": "TL_minus_D_gte_2_and_min_hitos",
+        "min_hitos": 2
+      },
+      "bonus_pts": 2
+    },
+    {
+      "id": "paz_interior",
+      "name": "Paz Interior",
+      "multipliers": {
+        "SM": 2
+      },
+      "objective": {
+        "code": "min_SF_8_and_min_1_hito"
+      },
+      "bonus_pts": 2
+    },
+    {
+      "id": "alma_libre",
+      "name": "Alma Libre",
+      "multipliers": {
+        "TL": 2
+      },
+      "objective": {
+        "code": "zero_active_pacts_and_min_hitos",
+        "min_hitos": 2
+      },
+      "bonus_pts": 7,
+      "min_players": 3
+    },
+    {
+      "id": "millonario_terapia",
+      "name": "Millonario en Terapia",
+      "multipliers": {
+        "D": 1.5,
+        "SM": 1.5
+      },
+      "objective": {
+        "code": "min_resources",
+        "req": {
+          "D": 4,
+          "SM": 4
+        }
+      },
+      "bonus_pts": 6
+    },
+    {
+      "id": "nomada_digital",
+      "name": "Nómada Digital",
+      "multipliers": {
+        "D": 1.5,
+        "TL": 1.5
+      },
+      "objective": {
+        "code": "min_resources",
+        "req": {
+          "D": 4,
+          "TL": 4
+        }
+      },
+      "bonus_pts": 6
+    },
+    {
+      "id": "bohemio_feliz",
+      "name": "Bohemio",
+      "multipliers": {
+        "TL": 1.5,
+        "SM": 1.5
+      },
+      "objective": {
+        "code": "min_resources",
+        "req": {
+          "TL": 4,
+          "SM": 4
+        }
+      },
+      "bonus_pts": 4
+    },
+    {
+      "id": "eterna_juventud",
+      "name": "Eterna Juventud",
+      "multipliers": {
+        "SF": 2
+      },
+      "objective": {
+        "code": "min_SF",
+        "value": 9
+      },
+      "bonus_pts": 4
+    },
+    {
+      "id": "coleccionista",
+      "name": "Coleccionista de Logros",
+      "multipliers": {
+        "hitos_pts": 1.5
+      },
+      "objective": {
+        "code": "min_hitos_tiered",
+        "tiers": [
+          {
+            "count": 3,
+            "pts": 4
+          },
+          {
+            "count": 4,
+            "pts": 7
+          }
+        ]
+      },
+      "bonus_pts": 4
+    },
+    {
+      "id": "equilibrista",
+      "name": "El Equilibrista",
+      "multipliers": {
+        "lowest_normal": 3
+      },
+      "objective": {
+        "code": "min_resources",
+        "req": {
+          "D": 4,
+          "TL": 4,
+          "SM": 4
+        }
+      },
+      "bonus_pts": 6
+    },
+    {
+      "id": "senor_casa",
+      "name": "Señor/a de su Casa",
+      "multipliers": {
+        "D": 1.5,
+        "hogar_bonus_each": 2
+      },
+      "objective": {
+        "code": "min_hogar_hitos_tiered",
+        "tiers": [
+          {
+            "count": 1,
+            "pts": 3
+          },
+          {
+            "count": 2,
+            "pts": 6
+          }
+        ]
+      },
+      "bonus_pts": 3
+    },
+    {
+      "id": "vida_en_pareja",
+      "name": "Compartir es vivir",
+      "multipliers": {
+        "SM": 1.5,
+        "D": 1.5
+      },
+      "objective": {
+        "code": "active_pact_tiered",
+        "lvl1_pts": 4,
+        "lvl2_pts": 7
+      },
+      "bonus_pts": 4,
+      "min_players": 3
+    }
+  ],
+  "hitos": [
+    {
+      "id": "perro_adoptado",
+      "name": "Perro adoptado",
+      "level": 1,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 1,
+        "TL": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "SM": 1
+      },
+      "passive": {
+        "code": "sf_threshold",
+        "value": 7
+      }
+    },
+    {
+      "id": "huerto_urbano",
+      "name": "Huerto urbano",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "TL": 3
+      },
+      "pts": 3,
+      "on_buy": null,
+      "passive": {
+        "code": "discard_1_for_1_SF_if_lt_10",
+        "max_per_round": 1,
+        "no_overflow": true
+      }
+    },
+    {
+      "id": "hacer_la_13_14",
+      "name": "Hacer la 13-14",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 1
+      },
+      "pts": 3,
+      "on_buy": null,
+      "passive": {
+        "code": "reroll_1_die_per_turn"
+      }
+    },
+    {
+      "id": "grupo_whatsapp",
+      "name": "Grupo de WhatsApp que sí queda",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "TL": 2,
+        "SM": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "draw": 1
+      },
+      "passive": {
+        "code": "hand_limit_mod",
+        "value": 1
+      }
+    },
+    {
+      "id": "amigos_sanos",
+      "name": "Círculo de amigos sanos",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 1
+      },
+      "pts": 3,
+      "on_buy": null,
+      "passive": {
+        "code": "on_play_relaciones_gain_SM",
+        "value": 1,
+        "max_per_turn": 1
+      }
+    },
+    {
+      "id": "teletrabajo",
+      "name": "Teletrabajo 100%",
+      "level": 1,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 2,
+        "SM": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "TL": 1
+      },
+      "passive": {
+        "code": "discard_draw_ratio_1_to_1",
+        "max_per_turn": 1
+      }
+    },
+    {
+      "id": "fondo_indexado",
+      "name": "Fondo indexado",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 3
+      },
+      "pts": 3,
+      "on_buy": null,
+      "passive": {
+        "code": "immune_event_D_loss"
+      }
+    },
+    {
+      "id": "robot_aspirador",
+      "name": "Robot aspirador",
+      "level": 1,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 2,
+        "SM": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "TL": 1
+      },
+      "passive": {
+        "code": "on_play_vivienda_gain_TL",
+        "value": 1,
+        "max_per_turn": 1
+      }
+    },
+    {
+      "id": "gimnasio_constante",
+      "name": "Gimnasio al que sí vas",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "SF": 1,
+        "no_overflow": true
+      },
+      "passive": {
+        "code": "free_board_sf_cost"
+      }
+    },
+    {
+      "id": "gestor_confianza",
+      "name": "Gestor de confianza",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "TL": 1,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "D": 1
+      },
+      "passive": {
+        "code": "immune_hacienda_and_gain_D",
+        "value": 1
+      }
+    },
+    {
+      "id": "certificado_digital",
+      "name": "Certificado digital",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 1,
+        "TL": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "SM": 1
+      },
+      "passive": {
+        "code": "on_play_contratos_gain_D",
+        "value": 1,
+        "max_per_turn": 1
+      }
+    },
+    {
+      "id": "vecino_paquetes",
+      "name": "Vecino que te recoge los paquetes",
+      "level": 1,
+      "tags": [],
+      "cost": {
+        "D": 1,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "TL": 1
+      },
+      "passive": {
+        "code": "on_buy_hito_draw",
+        "value": 1,
+        "max_per_round": 1
+      }
+    },
+    {
+      "id": "voluntariado",
+      "name": "Voluntariado",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "TL": 2,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "draw": 2
+      },
+      "passive": {
+        "code": "immune_perreria_SM_loss"
+      }
+    },
+    {
+      "id": "piso_propiedad",
+      "name": "Piso en propiedad",
+      "level": 2,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 4
+      },
+      "pts": 4,
+      "on_buy": null,
+      "passive": {
+        "code": "immune_vivienda_all"
+      }
+    },
+    {
+      "id": "coche_familiar",
+      "name": "Coche familiar",
+      "level": 2,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 3,
+        "TL": 1
+      },
+      "pts": 4,
+      "on_buy": null,
+      "passive": {
+        "code": "movement_mod_plus_minus_1_per_turn"
+      }
+    },
+    {
+      "id": "ano_extranjero",
+      "name": "Año en el extranjero",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "draw": 2
+      },
+      "passive": {
+        "code": "combo_draw_upgrade",
+        "size_2": 1,
+        "size_3": 2
+      }
+    },
+    {
+      "id": "plan_pensiones",
+      "name": "Plan de pensiones privado",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 1,
+        "SM": 1
+      },
+      "pts": 4,
+      "on_buy": null,
+      "passive": {
+        "code": "endgame_reallocate_normal",
+        "amount": 2
+      }
+    },
+    {
+      "id": "terapia_semanal",
+      "name": "Terapia semanal",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "TL": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "SM": 2
+      },
+      "passive": {
+        "code": "immune_event_SM_loss"
+      }
+    },
+    {
+      "id": "furgoneta_camper",
+      "name": "Furgoneta camperizada",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 3,
+        "TL": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "SM": 2
+      },
+      "passive": {
+        "code": "immune_event_TL_loss"
+      }
+    },
+    {
+      "id": "negocio_propio",
+      "name": "Negocio propio",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "TL": 2,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "D": 2
+      },
+      "passive": {
+        "code": "on_economy_combo_gain_D",
+        "value": 1
+      }
+    },
+    {
+      "id": "fisio_nomina",
+      "name": "Fisio en nómina",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 3,
+        "SM": 1
+      },
+      "pts": 3,
+      "on_buy": {
+        "SF": 1
+      },
+      "passive": {
+        "code": "sf_penalty_reduction",
+        "value": 1
+      }
+    },
+    {
+      "id": "jornada_4_dias",
+      "name": "Jornada de 4 días",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "D": 2,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "TL": 2
+      },
+      "passive": {
+        "code": "on_ocio_combo_gain_TL",
+        "value": 1
+      }
+    },
+    {
+      "id": "hipoteca_tipo_fijo",
+      "name": "Hipoteca a tipo fijo",
+      "level": 2,
+      "tags": [
+        "hogar"
+      ],
+      "cost": {
+        "D": 2,
+        "TL": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "SM": 1
+      },
+      "passive": {
+        "code": "immune_inflacion_and_hito_discount_any",
+        "value": 1
+      }
+    },
+    {
+      "id": "aprobar_oposiciones",
+      "name": "Aprobar las oposiciones",
+      "level": 2,
+      "tags": [],
+      "cost": {
+        "TL": 2,
+        "SM": 2
+      },
+      "pts": 3,
+      "on_buy": {
+        "D": 2
+      },
+      "passive": {
+        "code": "on_aging_round_gain_D",
+        "value": 1
+      }
+    }
+  ],
+  "system_events": [
+    {
+      "id": "inflacion",
+      "name": "Inflación galopante",
+      "icon": "economia",
+      "negative": true,
+      "effect_code": "money_costs_plus_1_round"
+    },
+    {
+      "id": "fondo_buitre",
+      "name": "Fondo buitre en el barrio",
+      "icon": "vivienda",
+      "negative": true,
+      "effect_code": "all_choose_loss",
+      "options": [
+        {
+          "D": 1
+        },
+        {
+          "SM": 1
+        }
+      ]
+    },
+    {
+      "id": "inspeccion_masiva",
+      "name": "Inspección masiva",
+      "icon": "economia",
+      "negative": true,
+      "effect_code": "richest_pay_D",
+      "amount": 2
+    },
+    {
+      "id": "ola_calor",
+      "name": "Ola de calor de 45 grados",
+      "icon": "ocio_salud",
+      "negative": true,
+      "effect_code": "all_pay_or_lose_SF",
+      "pay_options": [
+        {
+          "D": 1
+        },
+        {
+          "TL": 1
+        }
+      ],
+      "loss": {
+        "SF": 1
+      }
+    },
+    {
+      "id": "boda_primo",
+      "name": "Boda de un primo segundo",
+      "icon": "relaciones",
+      "negative": true,
+      "effect_code": "all_lose",
+      "loss": {
+        "D": 1,
+        "TL": 1
+      }
+    },
+    {
+      "id": "caida_servidores",
+      "name": "Caída de servidores",
+      "icon": "economia",
+      "negative": true,
+      "effect_code": "block_economy_exchanges_round"
+    },
+    {
+      "id": "gastroenteritis",
+      "name": "Contagio de gastroenteritis",
+      "icon": "ocio_salud",
+      "negative": true,
+      "effect_code": "block_SF_healing_round"
+    },
+    {
+      "id": "derrama",
+      "name": "Derrama en la comunidad",
+      "icon": "vivienda",
+      "negative": true,
+      "effect_code": "all_pay_2_D_then_SM_or_discard_1"
+    },
+    {
+      "id": "apagon_redes",
+      "name": "Apagón de redes sociales",
+      "icon": "relaciones",
+      "negative": false,
+      "effect_code": "all_gain_SM_and_block_perrerias",
+      "gain": {
+        "SM": 1
+      }
+    },
+    {
+      "id": "puente_mayo",
+      "name": "Puente de mayo",
+      "icon": "ocio_salud",
+      "negative": false,
+      "effect_code": "all_gain",
+      "gain": {
+        "TL": 1
+      }
+    },
+    {
+      "id": "devolucion_hacienda",
+      "name": "Devolución de Hacienda",
+      "icon": "economia",
+      "negative": false,
+      "effect_code": "all_gain_D_poorest_2"
+    },
+    {
+      "id": "black_friday",
+      "name": "Black Friday",
+      "icon": "economia",
+      "negative": false,
+      "effect_code": "hitos_discount_1_round"
+    },
+    {
+      "id": "huelga_transporte",
+      "name": "Calle cortada por obras",
+      "icon": "vivienda",
+      "negative": true,
+      "effect_code": "move_1d6_unless_pay_1_D_or_TL"
+    },
+    {
+      "id": "reforma_legal",
+      "name": "Reforma legal",
+      "icon": "contratos",
+      "negative": false,
+      "effect_code": "block_new_pacts_and_pact_income_plus_1"
+    },
+    {
+      "id": "crisis_existencial",
+      "name": "Crisis existencial colectiva",
+      "icon": "relaciones",
+      "negative": true,
+      "effect_code": "pass_1_card_left_and_lose_1_SM"
+    },
+    {
+      "id": "burocracia_infernal",
+      "name": "Burocracia infernal",
+      "icon": "contratos",
+      "negative": true,
+      "effect_code": "all_choose_loss",
+      "options": [
+        {
+          "TL": 1
+        },
+        {
+          "D": 1
+        }
+      ]
+    }
+  ],
+  "main_deck": [
+    {
+      "id": "startup_garaje",
+      "name": "Startup en el garaje",
+      "icon": "contratos",
+      "type": "pacto",
+      "copies": 4,
+      "params": {
+        "entry_cost": [
+          "TL",
+          "SM"
+        ],
+        "income_resource": "D",
+        "lvl1": 1,
+        "lvl2": 2
+      }
+    },
+    {
+      "id": "matrimonio",
+      "name": "Matrimonio",
+      "icon": "contratos",
+      "type": "pacto",
+      "copies": 4,
+      "params": {
+        "entry_cost": [
+          "D",
+          "TL"
+        ],
+        "income_resource": "SM",
+        "lvl1": 1,
+        "lvl2": 2
+      }
+    },
+    {
+      "id": "viaje_colegas",
+      "name": "Viaje de colegas",
+      "icon": "contratos",
+      "type": "pacto",
+      "copies": 4,
+      "params": {
+        "entry_cost": [
+          "D",
+          "SM"
+        ],
+        "income_resource": "TL",
+        "lvl1": 1,
+        "lvl2": 2
+      }
+    },
+    {
+      "id": "punalada_trapera",
+      "name": "Puñalada trapera",
+      "icon": "contratos",
+      "type": "diablillo",
+      "copies": 4,
+      "effect_code": "betray_1_pact_or_steal_income",
+      "params": {
+        "lvl2_steal": 2
+      }
+    },
+    {
+      "id": "abogado_picapleitos",
+      "name": "Abogado picapleitos",
+      "icon": "contratos",
+      "type": "escudo",
+      "copies": 4,
+      "variants": [
+        "Abogado picapleitos",
+        "Abogado picapleitos",
+        "Letra pequeña del contrato",
+        "Cuñado que estudió Derecho"
+      ],
+      "effect_code": "reverse_punalada_or_plan_b_ignore_event_plus_1_D"
+    },
+    {
+      "id": "herencia_tia",
+      "name": "Herencia de la tía abuela",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 3
+      }
+    },
+    {
+      "id": "paga_verano",
+      "name": "Paga extra de verano",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 2
+      }
+    },
+    {
+      "id": "paga_navidad",
+      "name": "Paga extra de Navidad",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 2
+      }
+    },
+    {
+      "id": "sobrino_enchufado",
+      "name": "Sobrino enchufado",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "parasite_pact",
+      "params": {
+        "pact_id": "startup_garaje",
+        "if_exists": {
+          "D": 2
+        },
+        "else": {
+          "D": 1
+        }
+      }
+    },
+    {
+      "id": "chollo_wallapop",
+      "name": "Chollo en Wallapop",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 2,
+      "effect_code": "remote_market_buy_or_1_D"
+    },
+    {
+      "id": "vender_vinted",
+      "name": "Vender ropa en Vinted",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "discard_1_for_2_D_else_1_D"
+    },
+    {
+      "id": "subvencion_europea",
+      "name": "Subvención europea",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 2,
+        "TL": 1,
+        "SM": -1
+      }
+    },
+    {
+      "id": "cripto_pelotazo",
+      "name": "Cripto-pelotazo",
+      "icon": "economia",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "dice_1d6",
+      "params": {
+        "1-2": {
+          "D": -1
+        },
+        "3-4": {
+          "D": 2
+        },
+        "5-6": {
+          "D": 4
+        }
+      }
+    },
+    {
+      "id": "factura_luz",
+      "name": "Factura de la luz en ola de frío",
+      "icon": "economia",
+      "type": "diablillo",
+      "copies": 2,
+      "effect_code": "target_pay_2_D_then_SM_else_keep_and_lose_1_SF"
+    },
+    {
+      "id": "cena_escote",
+      "name": "Cena a escote",
+      "icon": "economia",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "steal_1_D_else_target_lose_1_SM"
+    },
+    {
+      "id": "multa_aparcamiento",
+      "name": "Multa por aparcamiento",
+      "icon": "economia",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "D": 1,
+        "TL": 1
+      }
+    },
+    {
+      "id": "principe_nigeriano",
+      "name": "El príncipe nigeriano",
+      "icon": "economia",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_dice_1d6",
+      "params": {
+        "1-4": {
+          "D": -2
+        },
+        "5-6": {
+          "draw": 1
+        }
+      }
+    },
+    {
+      "id": "paralela_hacienda",
+      "name": "Paralela de Hacienda",
+      "icon": "economia",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "richest_rival_lose",
+      "params": {
+        "D": 2
+      }
+    },
+    {
+      "id": "primo_lejano",
+      "name": "Primo lejano",
+      "icon": "economia",
+      "type": "escudo",
+      "copies": 2,
+      "effect_code": "react_skim_economy_gain",
+      "params": {
+        "min_gain": 2,
+        "skim_2": 1,
+        "skim_3_plus": 2
+      }
+    },
+    {
+      "id": "dinero_en_b",
+      "name": "Dinero en B",
+      "icon": "economia",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_cancel_icon_D_loss",
+      "params": {
+        "icon": "economia"
+      }
+    },
+    {
+      "id": "piso_luz_natural",
+      "name": "Piso con luz natural",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 2,
+      "effect_code": "gain",
+      "params": {
+        "SM": 2
+      }
+    },
+    {
+      "id": "vivir_5_min",
+      "name": "Vivir a 5 minutos del curro",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 2,
+      "effect_code": "gain",
+      "params": {
+        "TL": 2
+      }
+    },
+    {
+      "id": "colchon_visco",
+      "name": "Colchón viscoelástico",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "SF": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "casero_bueno",
+      "name": "Casero que no sube el alquiler",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "mudanza_pagada",
+      "name": "Mudanza pagada",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "TL": 1,
+        "SM": 1,
+        "draw": 1
+      }
+    },
+    {
+      "id": "reforma_expres",
+      "name": "Reforma exprés",
+      "icon": "vivienda",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "dice_1d6",
+      "params": {
+        "1-2": {
+          "TL": -1
+        },
+        "3-4": {
+          "SM": 2
+        },
+        "5-6": {
+          "SM": 2,
+          "D": 1
+        }
+      }
+    },
+    {
+      "id": "vecino_taladro",
+      "name": "Vecino con taladro a las 8:00",
+      "icon": "vivienda",
+      "type": "diablillo",
+      "copies": 2,
+      "effect_code": "target_lose_fallback",
+      "params": {
+        "primary": "SM",
+        "amount": 2,
+        "fallback": "TL"
+      }
+    },
+    {
+      "id": "mudanza_colega",
+      "name": "Mudanza de un colega en domingo",
+      "icon": "vivienda",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose_fallback",
+      "params": {
+        "primary": "TL",
+        "amount": 2,
+        "fallback": "SF"
+      }
+    },
+    {
+      "id": "mueble_ikea",
+      "name": "Mueble de IKEA sin instrucciones",
+      "icon": "vivienda",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "TL": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "subida_alquiler",
+      "name": "Subida abusiva del alquiler",
+      "icon": "vivienda",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "D": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "gotera_casa",
+      "name": "Gotera en casa",
+      "icon": "vivienda",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_dice_1d6",
+      "params": {
+        "1-4": {
+          "D": -1,
+          "SM": -1
+        },
+        "5-6": {
+          "draw": 1
+        }
+      }
+    },
+    {
+      "id": "tapones_oidos",
+      "name": "Tapones para los oídos",
+      "icon": "vivienda",
+      "type": "escudo",
+      "copies": 2,
+      "effect_code": "react_cancel_icon",
+      "params": {
+        "icon": "vivienda"
+      }
+    },
+    {
+      "id": "seguro_hogar",
+      "name": "Seguro del hogar",
+      "icon": "vivienda",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_cancel_icon_and_gain",
+      "params": {
+        "icon": "vivienda",
+        "gain": {
+          "D": 1
+        }
+      }
+    },
+    {
+      "id": "casa_padres",
+      "name": "Volverse a casa de los padres",
+      "icon": "vivienda",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_rebound_perreria",
+      "params": {
+        "icon": "vivienda"
+      }
+    },
+    {
+      "id": "domingo_sin_planes",
+      "name": "Domingo sin planes",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 2,
+      "effect_code": "gain",
+      "params": {
+        "TL": 2
+      }
+    },
+    {
+      "id": "gim_bros",
+      "name": "Gim bros",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "mutual_SF_and_self_SM",
+      "params": {
+        "both_SF": 1,
+        "self_SM": 1
+      }
+    },
+    {
+      "id": "acoplado_viaje",
+      "name": "Acoplado de última hora",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "parasite_pact",
+      "params": {
+        "pact_id": "viaje_colegas",
+        "if_exists": {
+          "TL": 2
+        },
+        "else": {
+          "TL": 1
+        }
+      }
+    },
+    {
+      "id": "festival_verano",
+      "name": "Festival de verano",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "TL": 2,
+        "SM": 1,
+        "SF": -1
+      }
+    },
+    {
+      "id": "analitica_perfecta",
+      "name": "Analítica perfecta",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "SF": 2
+      }
+    },
+    {
+      "id": "escapada_rural",
+      "name": "Escapada rural",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "TL": 1,
+        "SF": 1
+      }
+    },
+    {
+      "id": "baja_medica",
+      "name": "Baja médica justificada",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "TL": 1,
+        "SF": 1,
+        "draw": 1
+      }
+    },
+    {
+      "id": "deporte_riesgo",
+      "name": "Deporte de riesgo",
+      "icon": "ocio_salud",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "dice_1d6",
+      "params": {
+        "1-2": {
+          "SF": -1
+        },
+        "3-4": {
+          "TL": 2
+        },
+        "5-6": {
+          "TL": 2,
+          "SF": 1
+        }
+      }
+    },
+    {
+      "id": "resaca_dos_dias",
+      "name": "Resaca de dos días",
+      "icon": "ocio_salud",
+      "type": "diablillo",
+      "copies": 2,
+      "effect_code": "target_lose",
+      "params": {
+        "TL": 1,
+        "SF": 1
+      }
+    },
+    {
+      "id": "lumbalgia",
+      "name": "Lumbalgia por estornudar",
+      "icon": "ocio_salud",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "SF": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "vuelo_overbooking",
+      "name": "Vuelo cancelado por overbooking",
+      "icon": "ocio_salud",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose_fallback",
+      "params": {
+        "primary": "TL",
+        "amount": 2,
+        "fallback": "SM"
+      }
+    },
+    {
+      "id": "buffet_libre",
+      "name": "Intoxicación en el buffet libre",
+      "icon": "ocio_salud",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_dice_1d6",
+      "params": {
+        "1-4": {
+          "SF": -1,
+          "TL": -1
+        },
+        "5-6": {
+          "draw": 1
+        }
+      }
+    },
+    {
+      "id": "ibuprofeno_600",
+      "name": "Ibuprofeno de 600",
+      "icon": "ocio_salud",
+      "type": "escudo",
+      "copies": 2,
+      "effect_code": "react_cancel_icon_SF_or_TL",
+      "params": {
+        "icon": "ocio_salud"
+      }
+    },
+    {
+      "id": "seguro_cancelacion",
+      "name": "Seguro de cancelación",
+      "icon": "ocio_salud",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_cancel_icon_and_gain",
+      "params": {
+        "icon": "ocio_salud",
+        "gain": {
+          "D": 1
+        }
+      }
+    },
+    {
+      "id": "contagiar_catarro",
+      "name": "Contagiar el catarro",
+      "icon": "ocio_salud",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_rebound_perreria",
+      "params": {
+        "icon": "ocio_salud"
+      }
+    },
+    {
+      "id": "amistad_verdad",
+      "name": "Amistad de las de verdad",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 2,
+      "effect_code": "gain",
+      "params": {
+        "SM": 2
+      }
+    },
+    {
+      "id": "amante_secreta",
+      "name": "Amante secreta",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "parasite_matrimonio",
+      "params": {
+        "if_exists_gain": {
+          "SM": 2
+        },
+        "married_others_loss": {
+          "SM": 1
+        },
+        "else_gain": {
+          "SM": 1
+        }
+      }
+    },
+    {
+      "id": "tarde_canas",
+      "name": "Tarde de cañas que se alarga",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "SM": 1,
+        "TL": 1
+      }
+    },
+    {
+      "id": "comida_padres_tapers",
+      "name": "Comida en casa de los padres",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 1,
+        "SF": 1
+      }
+    },
+    {
+      "id": "amigo_furgoneta",
+      "name": "Amigo con furgoneta",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "D": 1,
+        "TL": 1
+      }
+    },
+    {
+      "id": "desahogo_terapeutico",
+      "name": "Desahogo terapéutico",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "gain",
+      "params": {
+        "SM": 1,
+        "draw": 2
+      }
+    },
+    {
+      "id": "cita_tinder",
+      "name": "Cita Tinder",
+      "icon": "relaciones",
+      "type": "bombilla",
+      "copies": 1,
+      "effect_code": "dice_1d6",
+      "params": {
+        "1-2": {
+          "SM": -1
+        },
+        "3-4": {
+          "SM": 2
+        },
+        "5-6": {
+          "SM": 2,
+          "TL": 1
+        }
+      }
+    },
+    {
+      "id": "metemierda",
+      "name": "Metemierda",
+      "icon": "relaciones",
+      "type": "diablillo",
+      "copies": 2,
+      "effect_code": "block_pact_income_others_else_discard_1"
+    },
+    {
+      "id": "audio_whatsapp",
+      "name": "Audio de WhatsApp de 8 minutos",
+      "icon": "relaciones",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "TL": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "regalo_conjunto",
+      "name": "Te meten en el grupo del regalo conjunto",
+      "icon": "relaciones",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose",
+      "params": {
+        "D": 1,
+        "SM": 1
+      }
+    },
+    {
+      "id": "cena_nochebuena",
+      "name": "Cena de Nochebuena con el cuñado",
+      "icon": "relaciones",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_lose_2_SM_else_keep_and_lose_1_SF"
+    },
+    {
+      "id": "despedida_ibiza",
+      "name": "Despedida de soltero en Ibiza",
+      "icon": "relaciones",
+      "type": "diablillo",
+      "copies": 1,
+      "effect_code": "target_dice_1d6",
+      "params": {
+        "1-4": {
+          "D": -1,
+          "TL": -1
+        },
+        "5-6": {
+          "draw": 1
+        }
+      }
+    },
+    {
+      "id": "hacer_ghosting",
+      "name": "Hacer ghosting",
+      "icon": "relaciones",
+      "type": "escudo",
+      "copies": 2,
+      "effect_code": "react_cancel_icon",
+      "params": {
+        "icon": "relaciones"
+      }
+    },
+    {
+      "id": "limites_sanos",
+      "name": "Poner límites sanos",
+      "icon": "relaciones",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_cancel_icon_and_gain",
+      "params": {
+        "icon": "relaciones",
+        "gain": {
+          "SM": 1
+        }
+      }
+    },
+    {
+      "id": "finde_trabajo",
+      "name": "Es que justo ese finde trabajo",
+      "icon": "relaciones",
+      "type": "escudo",
+      "copies": 1,
+      "effect_code": "react_rebound_perreria",
+      "params": {
+        "icon": "relaciones"
+      }
+    }
+  ]
+}

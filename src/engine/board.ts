@@ -358,6 +358,7 @@ function resolveBoardSpaceEffect(
     if (econBlocked) {
       const choice = chooseBoardExchangeOrPlanB(state, player, { D: 999 }, gain, planBCode);
       if (choice.mode === 'plan_b_draw') {
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.boardExchangeChoices.planBDraw += 1;
         const drawn = drawCards(state, player, 1, rng, logger, 'turn_board');
         logger.log(
           state.round,
@@ -368,6 +369,7 @@ function resolveBoardSpaceEffect(
           `${player.label} (Caída de servidores bloquea intercambio) aplica Plan B y roba ${drawn} carta.`,
         );
       } else {
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.boardExchangeChoices.planBResource += 1;
         const resKey = choice.resource ?? 'D';
         const res = gainResource(state, player, resKey, 1, { chooseOverflow: chooseOverflowResources });
         const ovStr = Object.entries(res.overflowed)
@@ -389,6 +391,7 @@ function resolveBoardSpaceEffect(
     const decision = chooseBoardExchangeOrPlanB(state, player, pay, gain, planBCode);
 
     if (decision.mode === 'exchange') {
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.boardExchangeChoices.exchange += 1;
       const effectivePay: PartialResources = { ...pay };
       let freeSfGym = false;
       if ((effectivePay.SF ?? 0) > 0 && hasHitoPassive(player, 'free_board_sf_cost')) {
@@ -423,6 +426,7 @@ function resolveBoardSpaceEffect(
         logger.snapshotSingle(player, before),
       );
     } else if (decision.mode === 'plan_b_draw') {
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.boardExchangeChoices.planBDraw += 1;
       const drawn = drawCards(state, player, 1, rng, logger, 'turn_board');
       logger.log(
         state.round,
@@ -433,6 +437,7 @@ function resolveBoardSpaceEffect(
         `${player.label} elige Plan B de casilla y roba ${drawn} carta.`,
       );
     } else {
+      if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.boardExchangeChoices.planBResource += 1;
       const resKey = decision.resource ?? 'D';
       const res = gainResource(state, player, resKey, 1, { chooseOverflow: chooseOverflowResources });
       const ovStr = Object.entries(res.overflowed)

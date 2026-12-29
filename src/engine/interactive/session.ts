@@ -62,7 +62,7 @@ import {
   getLegalShieldsForPerreria,
 } from '../reactions';
 import { buildMainDeck, getEligibleSecretDreams } from '../simulator';
-import { evaluatePlayerScore, optimizePensionReallocation } from '../scoring';
+import { compareScoreBreakdowns, evaluatePlayerScore, optimizePensionReallocation } from '../scoring';
 import {
   canUseCriptobroNow,
   canUseHuertoNow,
@@ -4264,12 +4264,7 @@ export class InteractiveGameSession {
       };
     });
 
-    breakdowns.sort((a, b) => {
-      if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
-      if (b.hitosCount !== a.hitosCount) return b.hitosCount - a.hitosCount;
-      if (b.finalResources.SF !== a.finalResources.SF) return b.finalResources.SF - a.finalResources.SF;
-      return a.playerId - b.playerId;
-    });
+    breakdowns.sort(compareScoreBreakdowns);
 
     breakdowns.forEach((b, idx) => {
       b.rank = idx + 1;

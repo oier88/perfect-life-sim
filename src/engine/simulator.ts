@@ -36,6 +36,7 @@ export interface SimulateGameOptions {
   seed: string;
   enableLogs?: boolean;
   trackCardStats?: boolean;
+  deepTelemetry?: boolean;
   /** Opcional para tests deterministas: forzar IDs de personajes por asiento */
   fixedCharacterIds?: string[];
   /** Opcional para tests deterministas: forzar IDs de sueños por asiento */
@@ -92,6 +93,8 @@ export function createInitialGameState(
 
   const players: PlayerState[] = [];
   const draftNotes: string[] = [];
+  const draftOfferedByDream: Record<string, number> = {};
+  const draftChosenByDream: Record<string, number> = {};
 
   for (let i = 0; i < playerCount; i++) {
     const character = options.fixedCharacterIds?.[i]
@@ -114,6 +117,12 @@ export function createInitialGameState(
       const drawCount = Math.min(draftDraw, dreamPool.length);
       const offered = dreamPool.splice(0, drawCount);
       dream = chooseBestDraftDream(character, offered, playerCount, data);
+      if (options.deepTelemetry) {
+        for (const d of offered) {
+          draftOfferedByDream[d.id] = (draftOfferedByDream[d.id] ?? 0) + 1;
+        }
+        draftChosenByDream[dream.id] = (draftChosenByDream[dream.id] ?? 0) + 1;
+      }
       const discarded = offered.filter((d) => d.id !== dream.id).map((d) => d.name);
       draftDetail = ` (Draft: ofrecidos [${offered.map((d) => d.name).join(' / ')}], descarta [${discarded.join(', ')}])`;
     } else {
@@ -173,6 +182,25 @@ export function createInitialGameState(
       hitosDeckEmptyRound: null,
       hitosAllBoughtRound: null,
       cardStats: options.trackCardStats ? {} : undefined,
+      deepTelemetry: options.deepTelemetry
+        ? {
+            peakResources: players.map((p) => ({
+              D: p.resources.D,
+              TL: p.resources.TL,
+              SM: p.resources.SM,
+            })),
+            sfOverflowCount: players.map(() => 0),
+            draftOfferedByDream,
+            draftChosenByDream,
+            maxSimultaneousPactsPerPlayer: players.map(() => 0),
+            maxSimultaneousPactsTable: 0,
+            soloPactThenNewSharedSameType: 0,
+            maxReboundChainAbogado: 0,
+            maxReboundChainPerreria: 0,
+            cardPhaseActions: { single: 0, combo2: 0, combo3: 0, discard: 0, pass: 0 },
+            boardExchangeChoices: { exchange: 0, planBResource: 0, planBDraw: 0 },
+          }
+        : undefined,
     },
     nextPactSeq: 0,
     isEndgame: false,
@@ -441,6 +469,11 @@ export function simulateGame(data: GameData, options: SimulateGameOptions): Game
   // Puntuación Final (Sección 9 en orden estricto)
   const scores = computeFinalScoring(state, rng, logger);
   const winner = scores[0];
+  if (state.metrics.deepTelemetry) {
+    state.metrics.deepTelemetry.hitosOwnedByPlayer = state.players.map((p) =>
+      p.hitos.map((h) => h.id),
+    );
+  }
 
   return {
     seed: options.seed,
