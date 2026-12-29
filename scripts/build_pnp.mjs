@@ -842,7 +842,7 @@ function formatBoardSpaceBody(sp) {
   return '';
 }
 
-function buildBoardInnerMarkup() {
+function buildBoardInnerMarkup(variant = 'A') {
   const coords = {
     1: [1, 1], 2: [1, 2], 3: [1, 3], 4: [1, 4], 5: [1, 5], 6: [1, 6],
     7: [2, 6], 8: [3, 6], 9: [4, 6], 10: [5, 6],
@@ -857,7 +857,7 @@ function buildBoardInnerMarkup() {
       const art = getBoardArtUrl(`casilla_${sp.number}`);
       const flavor = BOARD_FLAVORS[sp.number] || '';
       return `
-        <div class="board-tile" data-tile-num="${sp.number}" style="grid-row:${row}; grid-column:${col}; border-color:${ac.border};">
+        <div class="board-tile" data-tile-num="${sp.number}" style="grid-row:${row}; grid-column:${col}; border-color:${ac.border}; --tile-soft:${ac.soft}; --tile-border:${ac.border};">
           <div class="tile-head" style="background:${ac.bg}; color:${ac.text};">
             <span class="tile-num">${sp.number}</span>
             <span class="tile-title-inline">${esc(sp.name)}</span>
@@ -890,7 +890,7 @@ function buildBoardInnerMarkup() {
   const centerBg = getBoardArtUrl('centro');
 
   return `
-    <div class="board-frame">
+    <div class="board-frame board-variant-${variant}">
       <div class="board-grid">
         ${tilesHtml}
         <div class="board-center" style="background-image:url('${centerBg}');">
@@ -948,21 +948,27 @@ const BOARD_CSS = `
     background: #26231f;
     padding: 1mm;
     border-radius: 3mm;
+    overflow: hidden;
   }
   .board-grid {
     width: 382mm;
     height: 382mm;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    grid-template-rows: repeat(6, 1fr);
-    gap: 0.8mm;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    gap: 0.9mm;
     background: #d8cfc0;
-    padding: 0.8mm;
+    padding: 0.9mm;
     border-radius: 2mm;
+    overflow: hidden;
   }
   .board-tile {
-    background: #fbf7ef;
-    border: 0.45mm solid #26231f;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    background: var(--tile-soft, #fbf7ef);
+    border: 0.5mm solid #26231f;
     border-radius: 2mm;
     display: flex;
     flex-direction: column;
@@ -971,45 +977,47 @@ const BOARD_CSS = `
   .tile-head {
     display: flex;
     align-items: center;
-    gap: 1.3mm;
-    padding: 0.9mm 1.4mm;
-    min-height: 5.8mm;
+    gap: 1.2mm;
+    padding: 0.85mm 1.4mm;
+    min-height: 5.6mm;
     flex-shrink: 0;
   }
   .tile-num {
     font-family: 'Baloo 2', sans-serif;
-    font-size: 9.4pt;
+    font-size: 9pt;
     font-weight: 800;
-    background: rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.24);
     border-radius: 1.1mm;
-    padding: 0 1.3mm;
-    line-height: 1.12;
+    padding: 0 1.25mm;
+    line-height: 1.1;
     flex-shrink: 0;
   }
   .tile-title-inline {
     font-family: 'Baloo 2', sans-serif;
-    font-size: 7.5pt;
+    font-size: 7.35pt;
     font-weight: 800;
     line-height: 1.02;
     flex: 1;
   }
   .tile-flavor-top {
-    font-size: 5.15pt;
-    line-height: 1.12;
+    font-size: 5.1pt;
+    line-height: 1.1;
     font-style: italic;
     font-weight: 600;
     color: #544b3e;
     background: #f5efe2;
-    padding: 0.7mm 1.4mm;
-    border-bottom: 0.25mm solid rgba(38,35,31,0.22);
+    padding: 0.6mm 1.4mm;
+    border-bottom: 0.25mm solid rgba(38,35,31,0.24);
     flex-shrink: 0;
   }
+  /* Opcion A: ilustracion a sangre horizontal (de borde a borde) */
   .tile-art-wrap {
-    flex: 1 1 auto;
-    min-height: 20mm;
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
     overflow: hidden;
-    border-bottom: 0.35mm solid #26231f;
+    border-bottom: 0.32mm solid rgba(38, 35, 31, 0.5);
+    background: var(--tile-soft, #fbf7ef);
   }
   .tile-art-wrap img {
     width: 100%;
@@ -1018,58 +1026,77 @@ const BOARD_CSS = `
     object-position: center 18%;
     display: block;
   }
+
+  /* Opcion B: ilustracion enmarcada dentro del fondo de color de la casilla */
+  .board-variant-B .tile-art-wrap {
+    padding: 1.5mm 2.5mm;
+    border-bottom: none;
+    background: var(--tile-soft, #fbf7ef);
+  }
+  .board-variant-B .tile-art-wrap img {
+    border-radius: 2.5mm;
+    border: 1px solid rgba(38, 35, 31, 0.45);
+  }
+  .board-variant-B .tile-lower {
+    padding-top: 0.6mm;
+  }
+
   .tile-lower {
     flex-shrink: 0;
-    padding: 1.3mm 1.5mm;
+    padding: 1.15mm 1.4mm 1.2mm;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
   .tile-mech {
-    font-size: 6.35pt;
+    font-size: 6.1pt;
     font-weight: 600;
-    line-height: 1.18;
+    line-height: 1.15;
     color: #1f1c18;
   }
   .tile-mech strong { font-weight: 800; }
   .tile-ex {
     display: flex;
     flex-direction: column;
-    gap: 0.9mm;
+    gap: 0.75mm;
   }
   .ex-chip {
     display: block;
-    font-size: 6.7pt;
+    font-size: 6.5pt;
     font-weight: 800;
-    padding: 0.75mm 1.4mm;
+    padding: 0.65mm 1.3mm;
     border-radius: 1.1mm;
-    line-height: 1.12;
+    line-height: 1.1;
   }
   .ex-pay { background: #fde2e2; color: #941b1b; border: 0.28mm solid #e09191; }
   .ex-gain { background: #dcf4e6; color: #13542f; border: 0.28mm solid #6ec291; }
   .tile-dice {
     display: flex;
     flex-direction: column;
-    gap: 0.45mm;
-    font-size: 6.2pt;
+    gap: 0.35mm;
+    font-size: 5.95pt;
     font-weight: 600;
-    line-height: 1.14;
+    line-height: 1.12;
     color: #1f1c18;
   }
   .dice-tag {
     display: inline-flex;
     align-items: center;
-    gap: 0.8mm;
+    gap: 0.75mm;
     font-weight: 800;
-    font-size: 6.25pt;
+    font-size: 6pt;
     color: #26231f;
   }
   .dice-line strong { font-weight: 800; }
 
-  /* Centro del tablero */
+  /* Centro del tablero (4 x 4 estricto) */
   .board-center {
     grid-row: 2 / 6;
     grid-column: 2 / 6;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
     background-size: cover;
     background-position: center;
     border: 0.45mm solid #26231f;
@@ -1215,19 +1242,20 @@ const BOARD_CSS = `
   }
 `;
 
-function buildBoard42x42Html() {
+function buildBoard42x42Html(variant = 'A') {
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
-<title>Perfect Life — Tablero 42 x 42 cm</title>
+<title>Perfect Life — Tablero 42 x 42 cm (Opción ${variant})</title>
 ${GOOGLE_FONTS_LINK}
 <style>
   @page { size: 420mm 420mm; margin: 0; }
   ${BOARD_CSS}
-  body {
+  html, body {
     width: 420mm;
     height: 420mm;
+    overflow: hidden;
     background: #ede5d5;
     display: flex;
     align-items: center;
@@ -1236,12 +1264,12 @@ ${GOOGLE_FONTS_LINK}
 </style>
 </head>
 <body>
-${buildBoardInnerMarkup()}
+${buildBoardInnerMarkup(variant)}
 </body>
 </html>`;
 }
 
-function buildBoard4xA4Html() {
+function buildBoard4xA4Html(variant = 'A') {
   const quadrants = [
     { label: 'Hoja 1 de 4 · Superior izquierda', offsetX: 0, offsetY: 0, w: 198, h: 198, seams: 'Solape de 6 mm en bordes derecho e inferior' },
     { label: 'Hoja 2 de 4 · Superior derecha', offsetX: -186, offsetY: 0, w: 198, h: 198, seams: 'Solape de 6 mm en bordes izquierdo e inferior' },
@@ -1249,13 +1277,13 @@ function buildBoard4xA4Html() {
     { label: 'Hoja 4 de 4 · Inferior derecha', offsetX: -186, offsetY: -186, w: 198, h: 198, seams: 'Solape de 6 mm en bordes izquierdo y superior' },
   ];
 
-  const boardMarkup = buildBoardInnerMarkup();
+  const boardMarkup = buildBoardInnerMarkup(variant);
   const pages = quadrants
     .map(
       (q) => `
       <section class="a4-tile-page">
         <div class="tile-page-header">
-          <strong>Perfect Life — Tablero casero (4 hojas A4)</strong> · ${q.label}
+          <strong>Perfect Life — Tablero casero Opción ${variant} (4 hojas A4)</strong> · ${q.label}
         </div>
         <div class="tile-viewport" style="width:${q.w}mm; height:${q.h}mm;">
           <div class="tile-inner" style="transform:translate(${q.offsetX}mm, ${q.offsetY}mm);">
@@ -1646,12 +1674,23 @@ function auditTextContent(label, text) {
 
 async function renderAndAuditPdf(
   browser,
-  { name, html, pdfPath, width, height, checkCardOverflow = false, checkBoardOverflow = false, screenshotPath = null },
+  {
+    name,
+    html,
+    pdfPath,
+    width,
+    height,
+    expectedPages = null,
+    checkCardOverflow = false,
+    checkBoardOverflow = false,
+    screenshotPath = null,
+    viewport = { width: 1500, height: 1900 },
+  },
 ) {
   const tmpHtmlPath = path.join('/tmp', `pnp_${name.replace(/[^a-z0-9]/gi, '_')}.html`);
   fs.writeFileSync(tmpHtmlPath, html, 'utf8');
 
-  const page = await browser.newPage({ viewport: { width: 1500, height: 1900 } });
+  const page = await browser.newPage({ viewport });
   await page.goto(pathToFileURL(tmpHtmlPath).href, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
 
@@ -1697,26 +1736,71 @@ async function renderAndAuditPdf(
     console.log(`  [OK] 154/154 cartas ilustradas, 0 desbordamientos, 4 eventos positivos verificados.`);
   }
 
-  // 3. Auditoria de desbordamiento en las 20 casillas del tablero
+  // 3. Auditoria estricta del tablero: 0 desbordamientos, 0 solapes, casillas cuadradas exactas
   if (checkBoardOverflow) {
     const bcheck = await page.evaluate(() => {
       const bad = [];
-      const tiles = document.querySelectorAll('.board-tile');
-      tiles.forEach((tile) => {
+      const nonSquare = [];
+      const overlaps = [];
+      const tiles = Array.from(document.querySelectorAll('.board-tile'));
+      const center = document.querySelector('.board-center');
+      const rects = [];
+
+      for (const tile of tiles) {
         const num = tile.getAttribute('data-tile-num');
-        if (tile.scrollHeight > tile.clientHeight + 1) {
-          bad.push({ tile: num, scrollH: tile.scrollHeight, clientH: tile.clientHeight });
+        const r = tile.getBoundingClientRect();
+        rects.push({ label: `casilla_${num}`, r });
+        if (Math.abs(r.width - r.height) > 2) {
+          nonSquare.push({ tile: num, w: Math.round(r.width), h: Math.round(r.height) });
         }
-      });
-      return { total: tiles.length, bad };
+        if (tile.scrollHeight > tile.clientHeight + 1) {
+          bad.push({ tile: num, where: 'tile', scrollH: tile.scrollHeight, clientH: tile.clientHeight });
+        }
+        const lower = tile.querySelector('.tile-lower');
+        if (lower && lower.scrollHeight > lower.clientHeight + 1) {
+          bad.push({ tile: num, where: 'tile-lower', scrollH: lower.scrollHeight, clientH: lower.clientHeight });
+        }
+        const art = tile.querySelector('.tile-art-wrap');
+        if (art && art.getBoundingClientRect().height < 65) {
+          bad.push({ tile: num, where: 'art-too-small', h: Math.round(art.getBoundingClientRect().height) });
+        }
+      }
+      if (center) {
+        rects.push({ label: 'centro', r: center.getBoundingClientRect() });
+      }
+      // Comprobar 0 solapes entre las 20 casillas y el centro (tolerancia 0.5px por redondeo subpixel)
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i].r;
+          const b = rects[j].r;
+          const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (ox > 0.5 && oy > 0.5) {
+            overlaps.push({ a: rects[i].label, b: rects[j].label, ox: +ox.toFixed(1), oy: +oy.toFixed(1) });
+          }
+        }
+      }
+      return {
+        total: tiles.length,
+        bad,
+        nonSquare,
+        overlaps,
+        sampleTilePx: tiles[0] ? `${Math.round(tiles[0].getBoundingClientRect().width)}x${Math.round(tiles[0].getBoundingClientRect().height)}` : 'n/a',
+      };
     });
     if (bcheck.total !== 20) {
       throw new Error(`[AUDITORIA FALLIDA] Se esperaban 20 casillas y hay ${bcheck.total}`);
     }
+    if (bcheck.nonSquare.length > 0) {
+      throw new Error(`[AUDITORIA FALLIDA] Casillas no cuadradas: ${JSON.stringify(bcheck.nonSquare)}`);
+    }
+    if (bcheck.overlaps.length > 0) {
+      throw new Error(`[AUDITORIA FALLIDA] Solapes detectados en tablero: ${JSON.stringify(bcheck.overlaps.slice(0, 10))}`);
+    }
     if (bcheck.bad.length > 0) {
       throw new Error(`[AUDITORIA FALLIDA] Desbordamiento en ${bcheck.bad.length} casillas: ${JSON.stringify(bcheck.bad)}`);
     }
-    console.log(`  [OK] 20/20 casillas del tablero sin overflow (0 desbordamientos).`);
+    console.log(`  [OK] 20/20 casillas cuadradas (${bcheck.sampleTilePx}px), 0 solapes, 0 desbordamientos.`);
   }
 
   if (screenshotPath) {
@@ -1733,13 +1817,21 @@ async function renderAndAuditPdf(
     preferCSSPageSize: true,
   });
 
+  // 5. Verificar numero exacto de paginas en el PDF generado
+  const rawPdf = fs.readFileSync(pdfPath, 'latin1');
+  const pageCount = (rawPdf.match(/\/Type\s*\/Page\b/g) || []).length;
+  if (expectedPages !== null && pageCount !== expectedPages) {
+    throw new Error(`[AUDITORIA FALLIDA] ${name} tiene ${pageCount} paginas (se esperaban exactamente ${expectedPages})`);
+  }
+
   const sizeKb = Math.round(fs.statSync(pdfPath).size / 1024);
-  console.log(`  [PDF] ${path.relative(ROOT, pdfPath)} (${sizeKb} KB) — 0 emojis, 0 abreviaturas, 0 undefined`);
+  console.log(`  [PDF] ${path.relative(ROOT, pdfPath)} (${pageCount} pág., ${sizeKb} KB) — 0 emojis, 0 abreviaturas, 0 undefined`);
   await page.close();
 }
 
 async function main() {
-  console.log('Generando Print & Play pulido (Fase 3C) de Perfect Life...');
+  const boardOnly = process.argv.includes('--board-only');
+  console.log(boardOnly ? 'Generando tableros Opción A y Opción B (Fase 3D)...' : 'Generando Print & Play completo de Perfect Life...');
   const chromePath = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) =>
     fs.existsSync(p),
   );
@@ -1753,47 +1845,54 @@ async function main() {
   });
 
   try {
-    await renderAndAuditPdf(browser, {
-      name: '01_cartas_154_A4.pdf',
-      html: buildAllCardsHtml(),
-      pdfPath: path.join(OUT_DIR, '01_cartas_154_A4.pdf'),
-      width: '210mm',
-      height: '297mm',
-      checkCardOverflow: true,
-      screenshotPath: '/tmp/preview_3c_cards.png',
-    });
+    if (!boardOnly) {
+      await renderAndAuditPdf(browser, {
+        name: '01_cartas_154_A4.pdf',
+        html: buildAllCardsHtml(),
+        pdfPath: path.join(OUT_DIR, '01_cartas_154_A4.pdf'),
+        width: '210mm',
+        height: '297mm',
+        expectedPages: 18,
+        checkCardOverflow: true,
+      });
 
-    await renderAndAuditPdf(browser, {
-      name: '02a_tablero_42x42_imprenta.pdf',
-      html: buildBoard42x42Html(),
-      pdfPath: path.join(OUT_DIR, '02a_tablero_42x42_imprenta.pdf'),
-      width: '420mm',
-      height: '420mm',
-      checkBoardOverflow: true,
-      screenshotPath: '/tmp/preview_3c_board.png',
-    });
+      await renderAndAuditPdf(browser, {
+        name: '03_tarjeta_jugador_A4.pdf',
+        html: buildPlayerCardA4Html(),
+        pdfPath: path.join(OUT_DIR, '03_tarjeta_jugador_A4.pdf'),
+        width: '210mm',
+        height: '297mm',
+        expectedPages: 1,
+      });
+    }
 
-    await renderAndAuditPdf(browser, {
-      name: '02b_tablero_4xA4_casero.pdf',
-      html: buildBoard4xA4Html(),
-      pdfPath: path.join(OUT_DIR, '02b_tablero_4xA4_casero.pdf'),
-      width: '210mm',
-      height: '297mm',
-    });
+    for (const variant of ['A', 'B']) {
+      await renderAndAuditPdf(browser, {
+        name: `02a_tablero_42x42_opcion${variant}.pdf`,
+        html: buildBoard42x42Html(variant),
+        pdfPath: path.join(OUT_DIR, `02a_tablero_42x42_opcion${variant}.pdf`),
+        width: '420mm',
+        height: '420mm',
+        expectedPages: 1,
+        checkBoardOverflow: true,
+        screenshotPath: `/tmp/preview_3d_board${variant}.png`,
+        viewport: { width: 1587, height: 1587 },
+      });
 
-    await renderAndAuditPdf(browser, {
-      name: '03_tarjeta_jugador_A4.pdf',
-      html: buildPlayerCardA4Html(),
-      pdfPath: path.join(OUT_DIR, '03_tarjeta_jugador_A4.pdf'),
-      width: '210mm',
-      height: '297mm',
-      screenshotPath: '/tmp/preview_3c_mat.png',
-    });
+      await renderAndAuditPdf(browser, {
+        name: `02b_tablero_4xA4_opcion${variant}.pdf`,
+        html: buildBoard4xA4Html(variant),
+        pdfPath: path.join(OUT_DIR, `02b_tablero_4xA4_opcion${variant}.pdf`),
+        width: '210mm',
+        height: '297mm',
+        expectedPages: 4,
+      });
+    }
   } finally {
     await browser.close();
   }
 
-  console.log('Fase 3C completada (04_hojas_puntuacion_y_ficha_inicial_A4.pdf intacto).');
+  console.log('Fase 3D completada con exito.');
 }
 
 main().catch((err) => {
