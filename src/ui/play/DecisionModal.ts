@@ -27,6 +27,11 @@ import {
   renderPlayingCard,
   renderResourcePills,
 } from './CardView';
+import {
+  getCardArtUrl,
+  getMainDeckCardArtUrl,
+  POSITIVE_SYSTEM_EVENT_IDS,
+} from '../art';
 import { svgBlockIcon, svgCardType, svgDieFace, svgResource } from './icons';
 
 export type ResolveDecisionFn = <K extends DecisionRequest['kind']>(
@@ -63,17 +68,23 @@ export function isModalDecision(req: DecisionRequest): boolean {
  */
 function renderCardContextBanner(card: CardInstance, texts: CardTextsData | null): string {
   const info = getCardTextInfo(texts, card);
+  const artUrl = getMainDeckCardArtUrl(card);
   return `
     <div class="card-context-banner blk-card-${card.def.icon}">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-        <div style="display:flex; align-items:center; gap:6px;">
-          <span class="blk-tag blk-${card.def.icon}">${svgBlockIcon(card.def.icon, 11)} ${escapeHtml(ICON_LABELS[card.def.icon])}</span>
-          <span class="play-card-type">${svgCardType(card.def.type, 13)} ${escapeHtml(CARD_TYPE_LABELS[card.def.type])}</span>
+      <div class="context-banner-flex">
+        <img class="context-banner-art" src="${artUrl}" alt="${escapeHtml(info.title)}" loading="lazy" />
+        <div style="min-width:0; flex:1;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="blk-tag blk-${card.def.icon}">${svgBlockIcon(card.def.icon, 11)} ${escapeHtml(ICON_LABELS[card.def.icon])}</span>
+              <span class="play-card-type">${svgCardType(card.def.type, 13)} ${escapeHtml(CARD_TYPE_LABELS[card.def.type])}</span>
+            </div>
+            <strong class="editorial-title" style="font-size:14px;">${escapeHtml(info.title)}</strong>
+          </div>
+          <div style="font-size:12.5px; font-weight:600; line-height:1.4;">${escapeHtml(info.mechanic)}</div>
+          ${info.flavor ? `<div class="flavor-text" style="margin-top:4px; font-size:11px;">${escapeHtml(info.flavor)}</div>` : ''}
         </div>
-        <strong style="font-size:13.5px;">${escapeHtml(info.title)}</strong>
       </div>
-      <div style="font-size:12.5px; line-height:1.4;">${escapeHtml(info.mechanic)}</div>
-      ${info.flavor ? `<div class="flavor-text" style="margin-top:4px; font-size:11px;">${escapeHtml(info.flavor)}</div>` : ''}
     </div>
   `;
 }
@@ -647,17 +658,26 @@ export function mountDecisionModal(
 
       ${
         ev
-          ? `
-            <div class="event-box ${ev.negative ? 'negative' : 'positive'}" style="margin-bottom:10px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:5px;">
-                <span class="blk-tag blk-${ev.icon}">${svgBlockIcon(ev.icon, 12)} ${escapeHtml(ICON_LABELS[ev.icon])}</span>
-                <span class="badge ${ev.negative ? 'badge-danger' : 'badge-ok'}">${ev.negative ? 'Evento Negativo' : 'Evento Positivo / Mixto'}</span>
-              </div>
-              <div style="font-size:16px; font-weight:700;">${escapeHtml(ev.name)}</div>
-              <div style="font-size:13px; margin-top:4px; line-height:1.4;">${escapeHtml(evEntry?.mechanic ?? ev.effect_code)}</div>
-              ${evEntry?.flavor ? `<div class="flavor-text" style="margin-top:5px;">${escapeHtml(evEntry.flavor)}</div>` : ''}
-            </div>
-          `
+          ? (() => {
+              const isPos = POSITIVE_SYSTEM_EVENT_IDS.has(ev.id);
+              const evArt = getCardArtUrl(ev.id);
+              return `
+                <div class="event-box ${isPos ? 'positive' : 'negative'}" style="margin-bottom:10px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+                    <span class="blk-tag blk-${ev.icon}">${svgBlockIcon(ev.icon, 12)} ${escapeHtml(ICON_LABELS[ev.icon])}</span>
+                    <span class="badge ${isPos ? 'badge-ok' : 'badge-danger'}">${isPos ? 'Evento positivo' : 'Evento negativo'}</span>
+                  </div>
+                  <div class="event-box-layout">
+                    <img class="event-box-thumb event-box-thumb-lg" src="${evArt}" alt="${escapeHtml(ev.name)}" loading="lazy" />
+                    <div style="min-width:0; flex:1;">
+                      <div class="editorial-title" style="font-size:16.5px; font-weight:800;">${escapeHtml(ev.name)}</div>
+                      <div style="font-size:13px; font-weight:600; margin-top:4px; line-height:1.4;">${escapeHtml(evEntry?.mechanic ?? ev.effect_code)}</div>
+                      ${evEntry?.flavor ? `<div class="flavor-text" style="margin-top:5px;">${escapeHtml(evEntry.flavor)}</div>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            })()
           : ''
       }
 

@@ -22,7 +22,7 @@ import {
   normalizeRoomCode,
   type LobbyState,
 } from '../../net/multiplayer';
-import { renderAgeBar, renderPerimeterBoard } from './BoardView';
+import { buildSpaceFullDescription, renderAgeBar, renderPerimeterBoard } from './BoardView';
 import {
   escapeHtml,
   renderCostPills,
@@ -38,7 +38,13 @@ import {
   mountDecisionModal,
   renderInlineDecisionPanel,
 } from './DecisionModal';
-import { svgEye, svgHogar } from './icons';
+import {
+  BOARD_SPACE_FLAVORS,
+  getBoardSpaceArtUrl,
+  getCardArtUrl,
+  POSITIVE_SYSTEM_EVENT_IDS,
+} from '../art';
+import { svgEye, svgHogar, svgZoom } from './icons';
 
 export type PlayScreen = 'home' | 'solo_setup' | 'host_lobby' | 'join_room' | 'playing';
 export type MobileTab = 'table' | 'hand' | 'rivals' | 'log';
@@ -84,7 +90,11 @@ export interface PlayTabState {
   zoomCard: CardInstance | null;
   inspectRivalId: number | null;
   inspectHitoId: string | null;
+  inspectSpaceNum: number | null;
+  inspectEventId: string | null;
+  inspectPactId: string | null;
   inspectOwnChar: boolean;
+  inspectOwnDream: boolean;
   showHostPlayersModal: boolean;
   logDrawerOpen: boolean;
   lastSeenLogCount: number;
@@ -123,7 +133,11 @@ export function createInitialPlayState(): PlayTabState {
     zoomCard: null,
     inspectRivalId: null,
     inspectHitoId: null,
+    inspectSpaceNum: null,
+    inspectEventId: null,
+    inspectPactId: null,
     inspectOwnChar: false,
+    inspectOwnDream: false,
     showHostPlayersModal: false,
     logDrawerOpen: false,
     lastSeenLogCount: 0,
@@ -453,8 +467,8 @@ function renderSoloSetupScreen(
                 const entry = texts?.characters?.[c.id];
                 return `
                   <button type="button" class="char-option ${playState.selectedCharacterId === c.id ? 'selected' : ''}" data-char-id="${escapeHtml(c.id)}">
-                    <img src="./art/${escapeHtml(c.id)}.png" alt="${escapeHtml(c.name)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; margin-bottom:6px; display:block;" onerror="this.style.display='none'" />
-                    <strong>${escapeHtml(c.name)}</strong>
+                    <img src="${getCardArtUrl(c.id)}" alt="${escapeHtml(c.name)}" loading="lazy" style="width:100%; aspect-ratio:16/9; object-fit:cover; object-position:center 18%; border-radius:6px; margin-bottom:6px; display:block;" />
+                    <strong class="editorial-title">${escapeHtml(c.name)}</strong>
                     <div style="font-size:11px; color:var(--text-muted); margin-top:4px; line-height:1.3;">${escapeHtml(entry?.mechanic ?? '')}</div>
                   </button>
                 `;
@@ -1046,6 +1060,7 @@ function renderActiveTabletop(
         <button type="button" class="rival-card ${isTurn ? 'active-turn' : ''}" data-inspect-rival="${r.id}">
           <div class="rival-header">
             <div class="rival-name-row">
+              <img class="char-avatar-sm" src="${getCardArtUrl(r.character.id)}" alt="${escapeHtml(r.character.name)}" loading="lazy" />
               ${renderPawnDot(r.id, undefined, isTurn)}
               <div style="min-width:0;">
                 <div style="font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</div>
@@ -1261,13 +1276,14 @@ function renderActiveTabletop(
           <div class="human-panel">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
               <div style="display:flex; align-items:center; gap:8px;">
+                <img class="char-avatar-md" src="${getCardArtUrl(human.character.id)}" alt="${escapeHtml(human.character.name)}" loading="lazy" />
                 ${renderPawnDot(human.id, undefined, activePlayerId === human.id)}
                 <div>
                   <div style="font-weight:700; font-size:14px;">${escapeHtml(human.label)}</div>
-                  <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(human.character.name)}</div>
+                  <div class="editorial-title" style="font-size:12.5px; color:var(--text-muted);">${escapeHtml(human.character.name)}</div>
                 </div>
               </div>
-              <button type="button" class="btn-ghost" id="btn-inspect-own-char" style="padding:4px 8px; font-size:11px;">Ficha</button>
+              <button type="button" class="btn-ghost" id="btn-inspect-own-char" style="padding:4px 8px; font-size:11px;">${svgZoom(12)} Ficha</button>
             </div>
 
             <div class="human-res-grid">
@@ -1280,15 +1296,27 @@ function renderActiveTabletop(
             <div style="border-top:1px solid var(--border); padding-top:8px;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px;">
                 <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Sueño Secreto</span>
-                <button type="button" class="btn-ghost" id="btn-toggle-dream" style="padding:2px 7px; font-size:11px;">
-                  ${svgEye(playState.dreamVisible, 12)} ${playState.dreamVisible ? 'Ocultar' : 'Mostrar'}
-                </button>
+                <div style="display:flex; gap:4px;">
+                  ${
+                    playState.dreamVisible
+                      ? `<button type="button" class="btn-ghost" id="btn-inspect-own-dream" style="padding:2px 6px; font-size:11px;" title="Ampliar Sueño Secreto">${svgZoom(12)}</button>`
+                      : ''
+                  }
+                  <button type="button" class="btn-ghost" id="btn-toggle-dream" style="padding:2px 7px; font-size:11px;">
+                    ${svgEye(playState.dreamVisible, 12)} ${playState.dreamVisible ? 'Ocultar' : 'Mostrar'}
+                  </button>
+                </div>
               </div>
               ${
                 playState.dreamVisible
                   ? `
-                    <div style="font-weight:700; font-size:13px;">${escapeHtml(human.dream.name)}</div>
-                    <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">${escapeHtml(dreamEntry?.mechanic ?? '')}</div>
+                    <div class="dream-mini-row">
+                      <img class="dream-mini-thumb" src="${getCardArtUrl(human.dream.id)}" alt="${escapeHtml(human.dream.name)}" loading="lazy" />
+                      <div style="min-width:0; flex:1;">
+                        <div class="editorial-title" style="font-weight:700; font-size:13.5px;">${escapeHtml(human.dream.name)}</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">${escapeHtml(dreamEntry?.mechanic ?? '')}</div>
+                      </div>
+                    </div>
                   `
                   : `<div style="font-size:11.5px; color:var(--text-subtle);">Oculto para mantener la privacidad en pantalla.</div>`
               }
@@ -1308,13 +1336,13 @@ function renderActiveTabletop(
                       playState.estimatorVisible
                         ? `
                           <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px;">
-                            <strong class="tabular-nums" style="font-size:20px; color:var(--accent);">${liveScore.totalScore} pts</strong>
+                            <strong class="tabular-nums" style="font-size:20px; color:var(--accent);">${liveScore.totalScore} puntos</strong>
                             <span class="badge ${liveScore.objectiveMet ? 'badge-ok' : ''}">
                               ${liveScore.objectiveMet ? `Objetivo +${liveScore.objectiveBonusPoints}` : 'Objetivo pendiente'}
                             </span>
                           </div>
                           <div class="tabular-nums" style="font-size:11px; color:var(--text-muted);">
-                            Rec: ${liveScore.resourcePoints} · Hitos: ${liveScore.hitosPointsFinal} · Penal. SF: ${liveScore.sfPenaltyFinal > 0 ? `-${liveScore.sfPenaltyFinal}` : '0'}
+                            Recursos: ${liveScore.resourcePoints} · Hitos: ${liveScore.hitosPointsFinal} · Penalización Salud Física: ${liveScore.sfPenaltyFinal > 0 ? `-${liveScore.sfPenaltyFinal}` : '0'}
                           </div>
                         `
                         : `<div style="font-size:11px; color:var(--text-subtle);">Oculto (sin pistas).</div>`
@@ -1360,7 +1388,11 @@ function renderActiveTabletop(
     ${playState.zoomCard ? renderZoomCardModal(playState.zoomCard, texts) : ''}
     ${playState.inspectRivalId !== null ? renderRivalDetailModal(snapshot, playState.inspectRivalId, texts) : ''}
     ${playState.inspectHitoId !== null ? renderHitoDetailModal(data, playState.inspectHitoId, texts) : ''}
+    ${playState.inspectSpaceNum !== null ? renderSpaceDetailModal(data, playState.inspectSpaceNum) : ''}
+    ${playState.inspectEventId !== null ? renderEventDetailModal(data, playState.inspectEventId, texts) : ''}
+    ${playState.inspectPactId !== null ? renderPactDetailModal(data, playState.inspectPactId, texts) : ''}
     ${playState.inspectOwnChar ? renderOwnCharacterModal(human, texts) : ''}
+    ${playState.inspectOwnDream ? renderOwnDreamModal(human, texts) : ''}
     ${playState.showHostPlayersModal && isHost ? renderHostPlayersModal(playState.lobbyState!) : ''}
     <div id="play-modal-host"></div>
 
@@ -1453,6 +1485,10 @@ function renderActiveTabletop(
     playState.inspectOwnChar = true;
     rerender();
   });
+  container.querySelector('#btn-inspect-own-dream')?.addEventListener('click', () => {
+    playState.inspectOwnDream = true;
+    rerender();
+  });
 
   // Rival card inspection
   container.querySelectorAll<HTMLElement>('[data-inspect-rival]').forEach((el) => {
@@ -1466,6 +1502,31 @@ function renderActiveTabletop(
   container.querySelectorAll<HTMLElement>('[data-inspect-hito]').forEach((el) => {
     el.addEventListener('click', () => {
       playState.inspectHitoId = el.dataset.inspectHito ?? null;
+      rerender();
+    });
+  });
+
+  // Board space inspection
+  container.querySelectorAll<HTMLElement>('[data-inspect-space]').forEach((el) => {
+    el.addEventListener('click', () => {
+      playState.inspectSpaceNum = Number(el.dataset.inspectSpace);
+      rerender();
+    });
+  });
+
+  // System Event inspection
+  container.querySelectorAll<HTMLElement>('[data-inspect-event]').forEach((el) => {
+    el.addEventListener('click', () => {
+      playState.inspectEventId = el.dataset.inspectEvent ?? null;
+      rerender();
+    });
+  });
+
+  // Pact card inspection
+  container.querySelectorAll<HTMLElement>('[data-inspect-pact]').forEach((el) => {
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      playState.inspectPactId = el.dataset.inspectPact ?? null;
       rerender();
     });
   });
@@ -1505,7 +1566,11 @@ function renderActiveTabletop(
       playState.zoomCard = null;
       playState.inspectRivalId = null;
       playState.inspectHitoId = null;
+      playState.inspectSpaceNum = null;
+      playState.inspectEventId = null;
+      playState.inspectPactId = null;
       playState.inspectOwnChar = false;
+      playState.inspectOwnDream = false;
       playState.showHostPlayersModal = false;
       rerender();
     });
@@ -1772,22 +1837,114 @@ function renderHitoDetailModal(
   const hito: HitoDef | undefined = data.hitos.find((h) => h.id === hitoId);
   if (!hito) return '';
   const entry = texts?.hitos?.[hito.id];
-  const isHogar = hito.tags.includes('hogar');
+  const isHogar = hito.tags.some((t) => t.toLowerCase() === 'hogar');
 
   return `
     <div class="modal-backdrop" data-close-overlay data-backdrop>
       <div class="modal-card" style="max-width:460px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-          <h3 style="margin:0; font-size:18px;">${escapeHtml(hito.name)}</h3>
-          <span class="badge badge-accent tabular-nums">${hito.pts} pts</span>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+          <h3 class="editorial-title" style="margin:0; font-size:19px;">${escapeHtml(hito.name)}</h3>
+          <span style="display:inline-flex; gap:5px; align-items:center;">
+            ${isHogar ? `<span class="badge badge-hogar">${svgHogar(11)} Hogar</span>` : ''}
+            <span class="badge">Nivel ${hito.level}</span>
+          </span>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
-          <span class="badge">Nivel ${hito.level}</span>
-          ${isHogar ? `<span class="badge badge-ok" style="display:inline-flex;align-items:center;gap:4px;">${svgHogar(12)} Hogar</span>` : ''}
+        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getCardArtUrl(hito.id)}" alt="${escapeHtml(hito.name)}" />
+          <span class="hito-pts-badge">+${hito.pts} puntos</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin:10px 0;">
           ${renderCostPills(hito.cost)}
         </div>
-        ${entry ? `<div class="modal-card-context" style="font-size:13px; line-height:1.45;">${escapeHtml(entry.mechanic)}</div>` : ''}
-        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        ${entry ? `<div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.45;">${escapeHtml(entry.mechanic)}</div>` : ''}
+        <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSpaceDetailModal(data: GameData, spaceNum: number): string {
+  const space = data.board.find((b) => b.number === spaceNum);
+  if (!space) return '';
+  const flavor = BOARD_SPACE_FLAVORS[space.name] ?? '';
+  return `
+    <div class="modal-backdrop" data-close-overlay data-backdrop>
+      <div class="modal-card" style="max-width:460px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <h3 class="editorial-title" style="margin:0; font-size:19px;">${space.number}. ${escapeHtml(space.name)}</h3>
+          <span class="badge">${space.type === 'corner' ? 'Esquina' : space.type === 'dice' ? 'Dado' : 'Intercambio'}</span>
+        </div>
+        ${flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getBoardSpaceArtUrl(space.number)}" alt="${escapeHtml(space.name)}" />
+        </div>
+        <div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.5; margin-top:10px;">
+          ${escapeHtml(buildSpaceFullDescription(space))}
+        </div>
+        <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderEventDetailModal(
+  data: GameData,
+  eventId: string,
+  texts: CardTextsData | null,
+): string {
+  const ev = data.system_events.find((e) => e.id === eventId);
+  if (!ev) return '';
+  const entry = texts?.system_events?.[ev.id];
+  const isPos = POSITIVE_SYSTEM_EVENT_IDS.has(ev.id);
+  return `
+    <div class="modal-backdrop" data-close-overlay data-backdrop>
+      <div class="modal-card" style="max-width:460px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <h3 class="editorial-title" style="margin:0; font-size:19px;">${escapeHtml(ev.name)}</h3>
+          <span class="badge ${isPos ? 'badge-ok' : 'badge-danger'}">${isPos ? 'Evento positivo' : 'Evento negativo'}</span>
+        </div>
+        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getCardArtUrl(ev.id)}" alt="${escapeHtml(ev.name)}" />
+        </div>
+        <div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.5; margin-top:10px;">
+          ${escapeHtml(entry?.mechanic ?? ev.effect_code)}
+        </div>
+        <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPactDetailModal(
+  data: GameData,
+  cardId: string,
+  texts: CardTextsData | null,
+): string {
+  const def = data.main_deck.find((c) => c.id === cardId);
+  if (!def) return '';
+  const entry = texts?.main_deck?.[def.id];
+  return `
+    <div class="modal-backdrop" data-close-overlay data-backdrop>
+      <div class="modal-card" style="max-width:460px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <h3 class="editorial-title" style="margin:0; font-size:19px;">${escapeHtml(def.name)}</h3>
+          <span class="badge badge-ok">Pacto</span>
+        </div>
+        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getCardArtUrl(def.id)}" alt="${escapeHtml(def.name)}" />
+        </div>
+        <div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.5; margin-top:10px;">
+          ${escapeHtml(entry?.mechanic ?? '')}
+        </div>
         <div style="margin-top:16px; display:flex; justify-content:flex-end;">
           <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
         </div>
@@ -1801,10 +1958,35 @@ function renderOwnCharacterModal(human: PlayerState, texts: CardTextsData | null
   return `
     <div class="modal-backdrop" data-close-overlay data-backdrop>
       <div class="modal-card" style="max-width:480px;">
-        <h3 style="margin:0 0 8px; font-size:18px;">${escapeHtml(human.character.name)}</h3>
-        <img src="./art/${escapeHtml(human.character.id)}.png" alt="${escapeHtml(human.character.name)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:8px; margin-bottom:10px; display:block;" onerror="this.style.display='none'" />
-        ${entry ? `<div class="modal-card-context" style="font-size:13px; line-height:1.5;">${escapeHtml(entry.mechanic)}</div>` : ''}
-        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <h3 class="editorial-title" style="margin:0 0 6px; font-size:19px;">${escapeHtml(human.character.name)}</h3>
+        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getCardArtUrl(human.character.id)}" alt="${escapeHtml(human.character.name)}" />
+        </div>
+        ${entry ? `<div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.5; margin-top:10px;">${escapeHtml(entry.mechanic)}</div>` : ''}
+        <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderOwnDreamModal(human: PlayerState, texts: CardTextsData | null): string {
+  const entry = texts?.secret_dreams?.[human.dream.id];
+  const is3Plus = (human.dream.min_players ?? 2) >= 3;
+  return `
+    <div class="modal-backdrop" data-close-overlay data-backdrop>
+      <div class="modal-card" style="max-width:480px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <h3 class="editorial-title" style="margin:0; font-size:19px;">${escapeHtml(human.dream.name)}</h3>
+          ${is3Plus ? '<span class="badge badge-danger">3+ jugadores</span>' : '<span class="badge">Sueño Secreto</span>'}
+        </div>
+        ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px; margin-bottom:8px;">${escapeHtml(entry.flavor)}</div>` : ''}
+        <div class="modal-art-frame">
+          <img src="${getCardArtUrl(human.dream.id)}" alt="${escapeHtml(human.dream.name)}" />
+        </div>
+        ${entry ? `<div class="modal-card-context" style="font-size:13px; font-weight:600; line-height:1.5; margin-top:10px;">${escapeHtml(entry.mechanic)}</div>` : ''}
         <div style="margin-top:16px; display:flex; justify-content:flex-end;">
           <button type="button" class="btn btn-sm" data-close-overlay>Cerrar</button>
         </div>
@@ -1893,11 +2075,11 @@ function renderFinalScorePanel(
               <th>Jugador</th>
               <th>Personaje</th>
               <th>Sueño Secreto</th>
-              <th>Recursos (D+TL+SM)</th>
-              <th>Pts Rec.</th>
-              <th>Pts Hitos</th>
+              <th>Recursos finales</th>
+              <th>Recursos</th>
+              <th>Hitos</th>
               <th>Bonus Sueño</th>
-              <th>Penal. SF</th>
+              <th>Penalización Salud Física</th>
               <th>Total</th>
             </tr>
           </thead>
@@ -1913,12 +2095,20 @@ function renderFinalScorePanel(
                   <tr style="${isMe ? 'background:var(--accent-soft);' : ''}">
                     <td><strong>#${isCoWinner ? 1 : idx + 1}</strong></td>
                     <td><strong>${escapeHtml(sc.playerLabel)}</strong></td>
-                    <td>${escapeHtml(sc.characterName)}</td>
-                    <td title="${escapeHtml(dreamEntry?.mechanic ?? '')}">
-                      ${escapeHtml(sc.dreamName)}
-                      <span class="badge ${sc.objectiveMet ? 'badge-ok' : ''}" style="margin-left:4px;">${sc.objectiveMet ? 'Cumplido' : 'No'}</span>
+                    <td>
+                      <div style="display:inline-flex; align-items:center; gap:6px;">
+                        <img class="char-avatar-xs" src="${getCardArtUrl(sc.characterId)}" alt="${escapeHtml(sc.characterName)}" loading="lazy" />
+                        <span>${escapeHtml(sc.characterName)}</span>
+                      </div>
                     </td>
-                    <td>D:${fr.D} TL:${fr.TL} SM:${fr.SM} SF:${fr.SF} <span class="badge" style="margin-left:3px;">Σ${normSum}</span></td>
+                    <td title="${escapeHtml(dreamEntry?.mechanic ?? '')}">
+                      <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <img class="char-avatar-xs" src="${getCardArtUrl(sc.dreamId)}" alt="${escapeHtml(sc.dreamName)}" loading="lazy" />
+                        <span>${escapeHtml(sc.dreamName)}</span>
+                        <span class="badge ${sc.objectiveMet ? 'badge-ok' : ''}">${sc.objectiveMet ? 'Cumplido' : 'No'}</span>
+                      </div>
+                    </td>
+                    <td>Dinero ${fr.D} · Tiempo Libre ${fr.TL} · Salud Mental ${fr.SM} · Salud Física ${fr.SF} <span class="badge" style="margin-left:3px;">Suma ${normSum}</span></td>
                     <td>${sc.resourcePoints}</td>
                     <td>${sc.hitosPointsFinal} (${sc.hitosCount})</td>
                     <td>+${sc.objectiveBonusPoints}</td>

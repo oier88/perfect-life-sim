@@ -1866,33 +1866,30 @@ async function main() {
       });
     }
 
-    for (const variant of ['A', 'B']) {
-      await renderAndAuditPdf(browser, {
-        name: `02a_tablero_42x42_opcion${variant}.pdf`,
-        html: buildBoard42x42Html(variant),
-        pdfPath: path.join(OUT_DIR, `02a_tablero_42x42_opcion${variant}.pdf`),
-        width: '420mm',
-        height: '420mm',
-        expectedPages: 1,
-        checkBoardOverflow: true,
-        screenshotPath: `/tmp/preview_3d_board${variant}.png`,
-        viewport: { width: 1587, height: 1587 },
-      });
+    await renderAndAuditPdf(browser, {
+      name: '02a_tablero_42x42_imprenta.pdf',
+      html: buildBoard42x42Html('B'),
+      pdfPath: path.join(OUT_DIR, '02a_tablero_42x42_imprenta.pdf'),
+      width: '420mm',
+      height: '420mm',
+      expectedPages: 1,
+      checkBoardOverflow: true,
+      viewport: { width: 1587, height: 1587 },
+    });
 
-      await renderAndAuditPdf(browser, {
-        name: `02b_tablero_4xA4_opcion${variant}.pdf`,
-        html: buildBoard4xA4Html(variant),
-        pdfPath: path.join(OUT_DIR, `02b_tablero_4xA4_opcion${variant}.pdf`),
-        width: '210mm',
-        height: '297mm',
-        expectedPages: 4,
-      });
-    }
+    await renderAndAuditPdf(browser, {
+      name: '02b_tablero_4xA4_casero.pdf',
+      html: buildBoard4xA4Html('B'),
+      pdfPath: path.join(OUT_DIR, '02b_tablero_4xA4_casero.pdf'),
+      width: '210mm',
+      height: '297mm',
+      expectedPages: 4,
+    });
   } finally {
     await browser.close();
   }
 
-  console.log('Fase 3D completada con exito.');
+  console.log('Print & Play oficial (Tablero Opción B) completado con exito.');
 }
 
 main().catch((err) => {

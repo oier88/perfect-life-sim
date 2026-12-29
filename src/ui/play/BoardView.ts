@@ -1,4 +1,4 @@
-import type { BoardSpaceDef, GameState } from '../../engine/types';
+import type { BoardSpaceDef, GameState, ResourceKey } from '../../engine/types';
 import type {
   CardTextsData,
   InteractiveSessionSnapshot,
@@ -8,6 +8,13 @@ import {
   ICON_LABELS,
   RESOURCE_LABELS,
 } from '../../engine/interactive/helpers';
+import {
+  BOARD_SPACE_FLAVORS,
+  getBoardCenterArtUrl,
+  getBoardSpaceArtUrl,
+  getCardArtUrl,
+  getMainDeckCardArtUrl,
+} from '../art';
 import {
   escapeHtml,
   renderHitoCard,
@@ -26,6 +33,10 @@ const PERIMETER_COORDS: Array<[number, number]> = [
   // Columna izquierda de abajo a arriba (17..20)
   [1, 5], [1, 4], [1, 3], [1, 2],
 ];
+
+function resName(k: string): string {
+  return RESOURCE_LABELS[k as ResourceKey] ?? k;
+}
 
 function getSpaceQuadrantClass(space: BoardSpaceDef): string {
   if (space.type === 'corner') return 'quad-corner';
@@ -48,59 +59,73 @@ function getSpaceQuadrantClass(space: BoardSpaceDef): string {
   return '';
 }
 
-function summarizeSpaceEffect(space: BoardSpaceDef): string {
+export function summarizeSpaceEffect(space: BoardSpaceDef): string {
   if (space.type === 'corner') {
-    if (space.effect_code === 'market') return 'Comprar Hitos (-1 exacto)';
-    if (space.effect_code === 'tax_hacienda') return '1 D / 5 D o -1 SM';
-    if (space.effect_code === 'crisis_40') return 'Cambia 2 (1:1) o roba 2';
-    if (space.effect_code === 'loteria') return '1 D + 1d6 o +1 SM';
+    if (space.effect_code === 'market') return 'Compra hasta 2 Hitos (-1 exacto)';
+    if (space.effect_code === 'tax_hacienda') return '1 Dinero por cada 5 o -1 Salud Mental';
+    if (space.effect_code === 'crisis_40') return 'Cambia 2 recursos o roba 2 cartas';
+    if (space.effect_code === 'loteria') return '1 Dinero y un dado o +1 Salud Mental';
   }
   if (space.type === 'exchange') {
     const pay = (space.params.pay as Record<string, number>) ?? {};
     const gain = (space.params.gain as Record<string, number>) ?? {};
     const payStr = Object.entries(pay)
-      .map(([k, v]) => `-${v} ${k}`)
-      .join(' ');
+      .map(([k, v]) => `Pagas ${v} ${resName(k)}`)
+      .join(' y ');
     const gainStr = Object.entries(gain)
-      .map(([k, v]) => `+${v} ${k}`)
-      .join(' ');
-    return `${payStr} -> ${gainStr}`;
+      .map(([k, v]) => `Ganas +${v} ${resName(k)}`)
+      .join(' y ');
+    return `${payStr} · ${gainStr}`;
   }
   if (space.type === 'dice') {
-    return 'Tirada 1d6';
+    return 'Tira un dado';
+  }
+  return '';
+}
+
+export function buildSpaceFullDescription(space: BoardSpaceDef): string {
+  if (space.type === 'corner') {
+    if (space.effect_code === 'market') {
+      return 'Al pasar o caer: compra hasta 2 Hitos de Vida (máximo 4 en total). Si caes exacto: 1 recurso menos en el primero.';
+    }
+    if (space.effect_code === 'tax_hacienda') {
+      return 'Pagas 1 Dinero por cada 5 de Dinero (mínimo 1 si tienes). Si tienes 0: pierdes 1 Salud Mental.';
+    }
+    if (space.effect_code === 'crisis_40') {
+      return 'Elige: cambia hasta 2 recursos normales por los 2 que tú elijas (sin contar Salud Física), o roba 2 cartas.';
+    }
+    if (space.effect_code === 'loteria') {
+      return 'Paga 1 Dinero y tira un dado: 1 a 3 nada · 4 a 5 ganas +2 Dinero · 6 ganas +4 Dinero. Si pasas: ganas +1 Salud Mental.';
+    }
+  }
+  if (space.type === 'exchange') {
+    const gain = (space.params.gain as Record<string, number>) ?? {};
+    const gainKey = Object.keys(gain)[0] as ResourceKey | undefined;
+    const planBDesc =
+      space.params.plan_b === '1_tile_resource_or_1_card' && gainKey
+        ? `Plan B: gana +1 de ${RESOURCE_LABELS[gainKey]} o roba 1 carta.`
+        : 'Plan B: gana +1 recurso normal o roba 1 carta.';
+    return `${summarizeSpaceEffect(space)}. ${planBDesc}`;
+  }
+  if (space.type === 'dice') {
+    const parts = Object.entries(space.params)
+      .map(([range, outcome]) => {
+        const rangeLabel = range.includes('-') ? range.replace('-', ' a ') : range;
+        const oStr = Object.entries(outcome as Record<string, number>)
+          .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${resName(k)}`)
+          .join(', ');
+        return `${rangeLabel}: ${oStr}`;
+      })
+      .join(' · ');
+    return `Tira un dado: ${parts}`;
   }
   return '';
 }
 
 function buildSpaceTooltip(space: BoardSpaceDef): string {
-  const base = `#${space.number} ${space.name}`;
-  if (space.type === 'corner') {
-    if (space.effect_code === 'market') return `${base}: Compra hasta 2 Hitos de Vida (tope 4). Caer exacto aplica -1 al primero.`;
-    if (space.effect_code === 'tax_hacienda') return `${base}: Paga 1 Dinero por cada 5 Dinero (mín. 1) o pierde 1 Salud Mental.`;
-    if (space.effect_code === 'crisis_40') return `${base}: Cambia hasta 2 recursos normales (1:1) o roba 2 cartas.`;
-    if (space.effect_code === 'loteria') return `${base}: Paga 1 Dinero y tira 1d6 (4-5: +2 D, 6: +4 D), o no juegues y gana +1 Salud Mental.`;
-  }
-  if (space.type === 'exchange') {
-    const gain = (space.params.gain as Record<string, number>) ?? {};
-    const gainKey = Object.keys(gain)[0] as keyof typeof RESOURCE_LABELS | undefined;
-    const planBDesc =
-      space.params.plan_b === '1_tile_resource_or_1_card' && gainKey
-        ? `Plan B: +1 ${RESOURCE_LABELS[gainKey]} o robar 1 carta.`
-        : 'Plan B: +1 recurso normal o robar 1 carta.';
-    return `${base} (${summarizeSpaceEffect(space)}). ${planBDesc}`;
-  }
-  if (space.type === 'dice') {
-    const parts = Object.entries(space.params)
-      .map(([range, outcome]) => {
-        const oStr = Object.entries(outcome as Record<string, number>)
-          .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${k}`)
-          .join(', ');
-        return `${range}: ${oStr}`;
-      })
-      .join(' | ');
-    return `${base} (1d6): ${parts}`;
-  }
-  return base;
+  const flavor = BOARD_SPACE_FLAVORS[space.name];
+  const base = `${space.number}. ${space.name}`;
+  return `${base}${flavor ? ` — ${flavor}` : ''} — ${buildSpaceFullDescription(space)}`;
 }
 
 export function renderAgeBar(state: GameState): string {
@@ -122,9 +147,9 @@ export function renderAgeBar(state: GameState): string {
         .filter(Boolean)
         .join(' ');
       return `
-        <div class="${cls}" title="Ronda ${roundNum}: ${age} años${isAging ? ' (-1 Salud Física al inicio)' : ''}">
-          <div>R${roundNum} · ${age}</div>
-          <div class="age-step-sub">${isAging ? '-1 SF' : 'Normal'}</div>
+        <div class="${cls}" title="Ronda ${roundNum}: ${age} años${isAging ? ' (todos pierden 1 de Salud Física al inicio)' : ''}">
+          <div>${age}</div>
+          <div class="age-step-sub">${isAging ? 'Envejec.' : 'años'}</div>
         </div>
       `;
     })
@@ -132,11 +157,11 @@ export function renderAgeBar(state: GameState): string {
 
   const retireCls = ['age-step', state.isEndgame ? 'current' : ''].filter(Boolean).join(' ');
   return `
-    <div class="age-bar" aria-label="Progreso de edad">
+    <div class="age-bar" aria-label="Rondas">
       ${steps}
       <div class="${retireCls}">
-        <div>${state.data.meta.retirement_age} años</div>
-        <div class="age-step-sub">Final</div>
+        <div>${state.data.meta.retirement_age}</div>
+        <div class="age-step-sub">Jubilación</div>
       </div>
     </div>
   `;
@@ -155,27 +180,34 @@ export function renderPerimeterBoard(
     }
   }
 
+  const activePlayerPos =
+    activePlayerId !== null ? state.players.find((p) => p.id === activePlayerId)?.position ?? -1 : -1;
+
   const tilesHtml = state.data.board
     .map((space, idx) => {
       const [col, row] = PERIMETER_COORDS[idx] ?? [1, 1];
       const pawnsHere = state.players.filter((p) => p.position === idx);
       const quadCls = getSpaceQuadrantClass(space);
+      const artUrl = getBoardSpaceArtUrl(space.number);
       const classes = [
         'board-tile',
         quadCls,
         space.type === 'corner' ? 'corner' : '',
+        idx === activePlayerPos ? 'active-tile' : '',
         highlightIndices.has(idx) ? 'highlight-dest' : '',
       ]
         .filter(Boolean)
         .join(' ');
 
       return `
-        <div class="${classes}" style="grid-column:${col}; grid-row:${row};" title="${escapeHtml(buildSpaceTooltip(space))}">
+        <div class="${classes}" data-inspect-space="${space.number}" style="grid-column:${col}; grid-row:${row};" title="${escapeHtml(buildSpaceTooltip(space))}">
           <div class="board-tile-head">
-            <span class="board-tile-num">#${space.number}</span>
-            ${space.type === 'corner' ? '<span class="tile-corner-tag">Esquina</span>' : ''}
+            <span class="board-tile-num">${space.number}</span>
+            <span class="board-tile-name">${escapeHtml(space.name)}</span>
           </div>
-          <div class="board-tile-name">${escapeHtml(space.name)}</div>
+          <div class="board-tile-art-frame">
+            <img src="${artUrl}" alt="${escapeHtml(space.name)}" loading="lazy" />
+          </div>
           <div class="board-tile-effect">${escapeHtml(summarizeSpaceEffect(space))}</div>
           ${
             pawnsHere.length > 0
@@ -225,13 +257,17 @@ export function renderPerimeterBoard(
                 ${spotlight.cards
                   .map((c) => {
                     const info = getCardTextInfo(texts, c);
+                    const art = getMainDeckCardArtUrl(c);
                     return `
                       <div class="spotlight-card-chip blk-card-${c.def.icon}">
-                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                          <span class="blk-tag blk-${c.def.icon}">${svgBlockIcon(c.def.icon, 10)} ${escapeHtml(ICON_LABELS[c.def.icon])}</span>
-                          <strong>${escapeHtml(info.title)}</strong>
+                        <img class="spotlight-card-thumb" src="${art}" alt="${escapeHtml(info.title)}" loading="lazy" />
+                        <div style="min-width:0; flex:1;">
+                          <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                            <span class="blk-tag blk-${c.def.icon}">${svgBlockIcon(c.def.icon, 10)} ${escapeHtml(ICON_LABELS[c.def.icon])}</span>
+                            <strong>${escapeHtml(info.title)}</strong>
+                          </div>
+                          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(info.mechanic)}</div>
                         </div>
-                        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(info.mechanic)}</div>
                       </div>
                     `;
                   })
@@ -270,7 +306,13 @@ export function renderPerimeterBoard(
                 .map((id) => state.players.find((pl) => pl.id === id)?.label ?? `J${id + 1}`)
                 .join(' + ');
               const inc = p.level === 2 ? p.lvl2 : p.lvl1;
-              return `<span class="pact-chip">${svgCardType('pacto', 12)} ${escapeHtml(p.name)} N${p.level} (+${inc} ${RESOURCE_LABELS[p.incomeResource]}) · ${escapeHtml(membersStr)}</span>`;
+              const art = getCardArtUrl(p.cardId);
+              return `
+                <button type="button" class="pact-chip pact-chip-btn" data-inspect-pact="${escapeHtml(p.cardId)}" title="Ver carta del Pacto">
+                  <img class="pact-chip-thumb" src="${art}" alt="${escapeHtml(p.name)}" loading="lazy" />
+                  <span>${svgCardType('pacto', 11)} ${escapeHtml(p.name)} Nivel ${p.level} (+${inc} ${RESOURCE_LABELS[p.incomeResource]}) · ${escapeHtml(membersStr)}</span>
+                </button>
+              `;
             })
             .join('')}
         </div>
@@ -284,29 +326,32 @@ export function renderPerimeterBoard(
 
   const mainDeckLen = snapshot.mainDeckCount ?? state.mainDeck.length;
   const hitosDeckLen = snapshot.hitosDeckCount ?? state.hitosDeck.length;
+  const centerBgUrl = getBoardCenterArtUrl();
 
   return `
     <div class="board-grid">
       ${tilesHtml}
-      <div class="board-center">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-          <strong style="font-size:13px;">${escapeHtml(snapshot.statusBanner)}</strong>
-          <span class="badge tabular-nums">Mazo: ${mainDeckLen} · Descarte: ${state.discardPile.length} · Hitos: ${hitosDeckLen}</span>
-        </div>
-        ${spotlightHtml}
-        <div class="center-top-row">
-          ${renderSystemEventBox(state.activeEvent, state.round, texts)}
-          <div style="display:flex; flex-direction:column; gap:8px; justify-content:space-between;">
-            ${diceHtml}
-            ${pactsHtml}
+      <div class="board-center" style="--board-center-bg: url('${centerBgUrl}');">
+        <div class="board-center-inner">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <strong style="font-size:13px;">${escapeHtml(snapshot.statusBanner)}</strong>
+            <span class="badge tabular-nums">Mazo: ${mainDeckLen} · Descarte: ${state.discardPile.length} · Hitos: ${hitosDeckLen}</span>
           </div>
-        </div>
-        <div>
-          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:6px;">
-            Escaparate de Hitos (clic para detalle · máx. ${state.data.config.max_hitos_per_market_visit ?? 2}/visita · tope ${state.data.config.max_hitos_per_player ?? 4})
+          ${spotlightHtml}
+          <div class="center-top-row">
+            ${renderSystemEventBox(state.activeEvent, state.round, texts)}
+            <div style="display:flex; flex-direction:column; gap:8px; justify-content:space-between;">
+              ${diceHtml}
+              ${pactsHtml}
+            </div>
           </div>
-          <div class="market-strip">
-            ${marketHtml}
+          <div>
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:6px;">
+              Mercado de Hitos (clic para ampliar · máximo ${state.data.config.max_hitos_per_market_visit ?? 2} por visita · tope ${state.data.config.max_hitos_per_player ?? 4})
+            </div>
+            <div class="market-strip">
+              ${marketHtml}
+            </div>
           </div>
         </div>
       </div>
