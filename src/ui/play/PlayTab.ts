@@ -453,6 +453,7 @@ function renderSoloSetupScreen(
                 const entry = texts?.characters?.[c.id];
                 return `
                   <button type="button" class="char-option ${playState.selectedCharacterId === c.id ? 'selected' : ''}" data-char-id="${escapeHtml(c.id)}">
+                    <img src="./art/${escapeHtml(c.id)}.png" alt="${escapeHtml(c.name)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; margin-bottom:6px; display:block;" onerror="this.style.display='none'" />
                     <strong>${escapeHtml(c.name)}</strong>
                     <div style="font-size:11px; color:var(--text-muted); margin-top:4px; line-height:1.3;">${escapeHtml(entry?.mechanic ?? '')}</div>
                   </button>
@@ -1801,6 +1802,7 @@ function renderOwnCharacterModal(human: PlayerState, texts: CardTextsData | null
     <div class="modal-backdrop" data-close-overlay data-backdrop>
       <div class="modal-card" style="max-width:480px;">
         <h3 style="margin:0 0 8px; font-size:18px;">${escapeHtml(human.character.name)}</h3>
+        <img src="./art/${escapeHtml(human.character.id)}.png" alt="${escapeHtml(human.character.name)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:8px; margin-bottom:10px; display:block;" onerror="this.style.display='none'" />
         ${entry ? `<div class="modal-card-context" style="font-size:13px; line-height:1.5;">${escapeHtml(entry.mechanic)}</div>` : ''}
         ${entry?.flavor ? `<div class="flavor-text" style="font-size:12px;">${escapeHtml(entry.flavor)}</div>` : ''}
         <div style="margin-top:16px; display:flex; justify-content:flex-end;">
