@@ -77,7 +77,7 @@
     "alma_libre": {
       "name": "Alma Libre",
       "badge": "3+",
-      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +7 puntos si terminas con 0 Pactos activos y mínimo 2 Hitos de Vida.",
+      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +5 puntos si terminas con 0 Pactos activos y mínimo 2 Hitos de Vida.",
       "flavor": "Sin hipotecas conjuntas, sin dramas de socios y sin pactar dónde se cena el domingo."
     },
     "millonario_terapia": {
@@ -92,7 +92,7 @@
     },
     "bohemio_feliz": {
       "name": "Bohemio",
-      "mechanic": "Multiplicador: Tiempo Libre x1,5 y Salud Mental x1,5. Objetivo: +4 puntos si acabas con al menos 4 de Tiempo Libre y 4 de Salud Mental.",
+      "mechanic": "Multiplicador: Tiempo Libre x1,5 y Salud Mental x1,5. Objetivo: +5 puntos si acabas con al menos 4 de Tiempo Libre y 4 de Salud Mental.",
       "flavor": "Poco saldo, cero prisas y la agenda despejada para leer, pasear y llegar tarde a casi todo."
     },
     "eterna_juventud": {

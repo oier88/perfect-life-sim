@@ -24,35 +24,50 @@ describe('Perfect Life v1.3.3: 4 Secret Dreams adjustments, card_texts alignment
     const equil = dataV133.secret_dreams.find((d) => d.id === 'equilibrista')!;
     const pareja = dataV133.secret_dreams.find((d) => d.id === 'vida_en_pareja')!;
 
-    expect(alma.bonus_pts).toBe(7);
-    expect(bohemio.bonus_pts).toBe(4);
+    expect(alma.bonus_pts).toBe(5);
+    expect(bohemio.bonus_pts).toBe(5);
     expect(equil.bonus_pts).toBe(6);
     expect(pareja.bonus_pts).toBe(4);
     expect(pareja.objective.lvl1_pts).toBe(4);
     expect(pareja.objective.lvl2_pts).toBe(7);
 
-    expect(textsV133.secret_dreams.alma_libre.mechanic).toContain('+7 puntos');
-    expect(textsV133.secret_dreams.bohemio_feliz.mechanic).toContain('+4 puntos');
+    expect(textsV133.secret_dreams.alma_libre.mechanic).toContain('+5 puntos');
+    expect(textsV133.secret_dreams.bohemio_feliz.mechanic).toContain('+5 puntos');
     expect(textsV133.secret_dreams.equilibrista.mechanic).toContain('+6 puntos');
     expect(textsV133.secret_dreams.vida_en_pareja.mechanic).toContain('+4 puntos');
     expect(textsV133.secret_dreams.vida_en_pareja.mechanic).toContain('+7 puntos');
+
+    // Schema consistency: every card text section uses `.mechanic` (singular) with no stray `.mechanics` keys
+    for (const section of [
+      textsV133.characters,
+      textsV133.secret_dreams,
+      textsV133.hitos,
+      textsV133.system_events,
+      textsV133.main_deck,
+    ]) {
+      for (const entry of Object.values(section)) {
+        expect(typeof entry.mechanic).toBe('string');
+        expect(entry.mechanic.length).toBeGreaterThan(0);
+        expect('mechanics' in entry).toBe(false);
+      }
+    }
   });
 
   it('awards exact updated bonus points in evaluatePlayerScore for all 4 adjusted dreams', () => {
-    // 1. Alma Libre (+7 with 0 active pacts and >= 2 Hitos)
+    // 1. Alma Libre (+5 with 0 active pacts and >= 2 Hitos)
     const { state: s1 } = createTestState(3, 'v133-alma', undefined, ['alma_libre', 'el_rentista', 'paz_interior'], 'v133');
     const pAlma = s1.players[0];
     giveHito(s1.data, pAlma, 'perro_adoptado');
     giveHito(s1.data, pAlma, 'robot_aspirador');
     const evAlma = evaluatePlayerScore(s1, pAlma, { D: 2, TL: 5, SM: 2, SF: 8 }, []);
     expect(evAlma.objectiveMet).toBe(true);
-    expect(evAlma.objectiveBonusPoints).toBe(7);
+    expect(evAlma.objectiveBonusPoints).toBe(5);
 
-    // 2. Bohemio (+4 with TL >= 4 and SM >= 4)
+    // 2. Bohemio (+5 with TL >= 4 and SM >= 4)
     const { state: s2 } = createTestState(2, 'v133-boh', undefined, ['bohemio_feliz', 'el_rentista'], 'v133');
     const evBoh = evaluatePlayerScore(s2, s2.players[0], { D: 1, TL: 4, SM: 4, SF: 8 }, []);
     expect(evBoh.objectiveMet).toBe(true);
-    expect(evBoh.objectiveBonusPoints).toBe(4);
+    expect(evBoh.objectiveBonusPoints).toBe(5);
 
     // 3. El Equilibrista (+6 with D >= 4, TL >= 4, SM >= 4)
     const { state: s3 } = createTestState(2, 'v133-eq', undefined, ['equilibrista', 'el_rentista'], 'v133');

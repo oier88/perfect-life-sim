@@ -423,7 +423,7 @@ if (!isMainThread) {
     lines.push(`- **Partidas totales simuladas:** ${totalGames.toLocaleString('es-ES')} (${GAMES_PER_MODE.toLocaleString('es-ES')} por modo: 2J, 3J, 4J, 5J y 6J)`);
     lines.push(`- **Asientos totales analizados:** ${totalSeats.toLocaleString('es-ES')}`);
     lines.push(`- **Tiempo total de ejecucion:** ${(totalMs / 1000).toFixed(1)}s`);
-    lines.push(`- **Fuente de datos:** \`public/perfect_life_v1.3.2.json\``);
+    lines.push(`- **Fuente de datos:** \`public/perfect_life_v${data.meta.version}.json\``);
     lines.push('');
 
     // ==================== SECCION A: PICOS DE RECURSOS Y SF ====================
