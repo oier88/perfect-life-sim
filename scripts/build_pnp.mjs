@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 /**
- * Generador editorial de Print & Play para Perfect Life (v1.3.3).
- * Produce 5 PDFs listos para imprimir en pnp_output/ con las 128 ilustraciones
- * de cartas y 21 ilustraciones del tablero, y audita automaticamente:
+ * Generador editorial de Print & Play para Perfect Life (v1.3.3 — Fase 3C).
+ * Regenera:
+ *  - pnp_output/01_cartas_154_A4.pdf
+ *  - pnp_output/02a_tablero_42x42_imprenta.pdf
+ *  - pnp_output/02b_tablero_4xA4_casero.pdf
+ *  - pnp_output/03_tarjeta_jugador_A4.pdf
+ * (Deja intacto pnp_output/04_hojas_puntuacion_y_ficha_inicial_A4.pdf)
+ *
+ * Audita automaticamente:
  *  - 0 emojis
- *  - 0 abreviaturas prohibidas (D, TL, SM, SF, 1d6, 2d6, pts, [Hogar])
+ *  - 0 abreviaturas prohibidas (D, TL, SM, SF, 1d6, 2d6, pts, min., [Hogar])
  *  - 0 apariciones de "undefined" o "NaN"
  *  - 4 eventos positivos correctamente etiquetados
- *  - 154/154 cartas sin desbordamiento de texto (scrollHeight <= clientHeight)
+ *  - 154/154 cartas y 20/20 casillas del tablero sin desbordamiento (scrollHeight <= clientHeight)
  */
 
 import fs from 'node:fs';
@@ -29,11 +35,8 @@ const data = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'perfect_life_v1.3
 const texts = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'card_texts_v1.3.3.json'), 'utf8'));
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
-// Limpiar posible archivo antiguo de Fase 3A
-const legacyMatPdf = path.join(OUT_DIR, '03_tarjetones_jugador_A4.pdf');
-if (fs.existsSync(legacyMatPdf)) fs.unlinkSync(legacyMatPdf);
 
-// Generar cache JPEG (calidad 88, 300 DPI) en /tmp para que Chromium incruste PDFs ligeros (<15 MB) sin tocar los PNG originales
+// Generar cache JPEG (calidad 88, 300 DPI) en /tmp para incrustar PDFs ligeros sin tocar los PNG originales
 execFileSync('python3', [
   '-c',
   `
@@ -171,10 +174,6 @@ function svgTypeIcon(type, size = 11, color = 'currentColor') {
   }
 }
 
-function svgStarIcon(size = 18, color = 'currentColor') {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/></svg>`;
-}
-
 function svgDieIcon(size = 9, color = 'currentColor') {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.5" fill="${color}"/><circle cx="15.5" cy="8.5" r="1.5" fill="${color}"/><circle cx="12" cy="12" r="1.5" fill="${color}"/><circle cx="8.5" cy="15.5" r="1.5" fill="${color}"/><circle cx="15.5" cy="15.5" r="1.5" fill="${color}"/></svg>`;
 }
@@ -193,7 +192,7 @@ function formatCostPills(cost) {
 function formatMechanicSections(text) {
   const safe = esc(text);
   return safe.replace(
-    /(Inicio:|Ventaja:|Debilidad:|Multiplicador:|Objetivo:|Al comprarlo:|Pasivo:|Al jubilarte:|Reacción:|Plan B[^:]*:|Pacto[^:]*:|Nivel 1:|Nivel 2:)/g,
+    /(Inicio:|Ventaja:|Debilidad:|Multiplicador:|Objetivo:|Al comprarlo:|Pasivo:|Al jubilarte:|Coste compartido:|Renta:|Reacción:|Plan B[^:]*:|Pacto[^:]*:|Nivel 1:|Nivel 2:)/g,
     '<strong>$1</strong>',
   );
 }
@@ -215,14 +214,14 @@ function buildAllCardsHtml() {
             <span class="card-title">${esc(ch.name)}</span>
             <span class="card-pill" style="background:#465362; color:#fdf3d7;">Personaje</span>
           </header>
-          <div class="art-frame art-character">
+          <div class="flavor-top">${esc(t.flavor)}</div>
+          <div class="art-frame art-flex">
             <img src="${art}" alt="${esc(ch.name)}" />
           </div>
-          <div class="card-body">
+          <div class="card-bottom">
             <div class="mech-box mech-character">
               ${parts.map((p) => `<div class="mech-line">${formatMechanicSections(p)}</div>`).join('')}
             </div>
-            <div class="flavor-box">${esc(t.flavor)}</div>
           </div>
         </article>
       </div>
@@ -242,22 +241,22 @@ function buildAllCardsHtml() {
             <span class="card-title">${esc(dr.name)}</span>
             <span class="card-pill" style="background:#524496; color:#fef0c3;">Sueño Secreto</span>
           </header>
-          <div class="art-frame art-standard">
+          <div class="flavor-top">${esc(t.flavor)}</div>
+          <div class="art-frame art-flex">
             <img src="${art}" alt="${esc(dr.name)}" />
             ${isThreePlus ? `<span class="overlay-badge-3plus">3+ jugadores</span>` : ''}
           </div>
-          <div class="card-body">
+          <div class="card-bottom">
             <div class="mech-box mech-dream">
               ${parts.map((p) => `<div class="mech-line">${formatMechanicSections(p)}</div>`).join('')}
             </div>
-            <div class="flavor-box">${esc(t.flavor)}</div>
           </div>
         </article>
       </div>
     `);
   }
 
-  // 3. 24 Hitos de Vida (leyendo h.pts y tags lowercase "hogar")
+  // 3. 24 Hitos de Vida (Hogar en cabecera antes de Nivel; +X puntos en esquina inferior derecha de ilustracion)
   for (const h of data.hitos) {
     const t = texts.hitos[h.id];
     const isHogar = (h.tags || []).some((tag) => String(tag).toLowerCase() === 'hogar');
@@ -274,29 +273,31 @@ function buildAllCardsHtml() {
         <article class="card card-hito" data-card-id="${esc(h.id)}">
           <header class="card-header" style="background:${levelColor}; color:#ffffff;">
             <span class="card-title">${esc(h.name)}</span>
-            <span class="card-pill" style="background:rgba(255,255,255,0.2); color:#ffffff;">Nivel ${h.level}</span>
+            <span class="header-pills-right">
+              ${isHogar ? `<span class="card-pill pill-hogar-header">Hogar</span>` : ''}
+              <span class="card-pill" style="background:rgba(255,255,255,0.22); color:#ffffff;">Nivel ${h.level}</span>
+            </span>
           </header>
-          <div class="art-frame art-hito">
+          <div class="flavor-top">${esc(t.flavor)}</div>
+          <div class="art-frame art-flex">
             <img src="${art}" alt="${esc(h.name)}" />
             <span class="overlay-pts">+${ptsVal} puntos</span>
-            ${isHogar ? `<span class="overlay-hogar">Hogar</span>` : ''}
           </div>
           <div class="hito-cost-bar" style="background:${levelSoft};">
             <span class="cost-label">Coste:</span>
             ${formatCostPills(h.cost)}
           </div>
-          <div class="card-body">
+          <div class="card-bottom">
             <div class="mech-box mech-hito">
               ${parts.map((p) => `<div class="mech-line">${formatMechanicSections(p)}</div>`).join('')}
             </div>
-            <div class="flavor-box">${esc(t.flavor)}</div>
           </div>
         </article>
       </div>
     `);
   }
 
-  // 4. 16 Eventos del Sistema (exactamente los 4 positivos especificados)
+  // 4. 16 Eventos del Sistema (exactamente 4 positivos)
   const POSITIVE_EVENT_IDS = new Set(['apagon_redes', 'puente_mayo', 'devolucion_hacienda', 'black_friday']);
   let positiveEventsCount = 0;
   for (const ev of data.system_events) {
@@ -318,14 +319,14 @@ function buildAllCardsHtml() {
             <span class="event-block-name" style="color:${isPos ? '#134d2c' : bm.color};">${bm.name}</span>
             <span class="sentiment-badge ${isPos ? 'sent-pos' : 'sent-neg'}">${isPos ? 'Evento positivo' : 'Evento negativo'}</span>
           </div>
-          <div class="art-frame art-event">
+          <div class="flavor-top">${esc(t.flavor)}</div>
+          <div class="art-frame art-flex">
             <img src="${art}" alt="${esc(ev.name)}" />
           </div>
-          <div class="card-body">
+          <div class="card-bottom">
             <div class="mech-box mech-event">
               <div class="mech-line">${formatMechanicSections(t.mechanic)}</div>
             </div>
-            <div class="flavor-box">${esc(t.flavor)}</div>
           </div>
         </article>
       </div>
@@ -335,7 +336,7 @@ function buildAllCardsHtml() {
     throw new Error(`Se esperaban 4 eventos positivos y se detectaron ${positiveEventsCount}`);
   }
 
-  // 5. 92 Cartas del Mazo Principal (con arte propio para las 3 variantes de abogado_picapleitos)
+  // 5. 92 Cartas del Mazo Principal (con separacion clara en Pactos, Punalada y Abogado)
   for (const c of data.main_deck) {
     const t = texts.main_deck[c.id];
     const bm = BLOCK_META[c.icon] || BLOCK_META.contratos;
@@ -360,12 +361,18 @@ function buildAllCardsHtml() {
       }
     }
 
+    const mechParts = t.mechanic
+      .split(/(?=(?:Coste compartido:|Renta:|Nivel 1:|Nivel 2:|Reacción:|Plan B[^:]*:))/g)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     for (let idx = 0; idx < instances.length; idx++) {
       const inst = instances[idx];
       const art = getCardArtUrl(inst.artId);
+      const isPact = c.type === 'pacto';
       cards.push(`
         <div class="card-slot-wrap">
-          <article class="card card-main" data-card-id="${esc(c.id)}_${idx}" style="border-color:${bm.border};">
+          <article class="card card-main ${isPact ? 'card-pacto' : ''}" data-card-id="${esc(c.id)}_${idx}" style="border-color:${bm.border};">
             <div class="main-top-bar" style="background:${bm.color}; color:#ffffff;">
               <span class="corner-block">
                 ${svgBlockIcon(c.icon, 11, '#ffffff')}
@@ -379,14 +386,14 @@ function buildAllCardsHtml() {
             <div class="main-title-bar" style="background:${bm.bg}; border-bottom-color:${bm.border};">
               <div class="main-card-title">${esc(inst.name)}</div>
             </div>
-            <div class="art-frame art-main">
+            <div class="flavor-top">${esc(inst.flavor)}</div>
+            <div class="art-frame art-flex">
               <img src="${art}" alt="${esc(inst.name)}" />
             </div>
-            <div class="card-body">
-              <div class="mech-box mech-main">
-                <div class="mech-line">${formatMechanicSections(t.mechanic)}</div>
+            <div class="card-bottom">
+              <div class="mech-box mech-main ${isPact ? 'mech-pacto' : ''}">
+                ${mechParts.map((p) => `<div class="mech-line">${formatMechanicSections(p)}</div>`).join('')}
               </div>
-              <div class="flavor-box">${esc(inst.flavor)}</div>
             </div>
           </article>
         </div>
@@ -499,47 +506,71 @@ ${GOOGLE_FONTS_LINK}
     display: flex;
     align-items: center;
     gap: 1.2mm;
-    padding: 1.5mm 2.2mm;
-    min-height: 7mm;
+    padding: 1.4mm 2mm;
+    min-height: 6.8mm;
+    flex-shrink: 0;
   }
   .header-icon { display: inline-flex; align-items: center; flex-shrink: 0; }
+  .header-pills-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.8mm;
+    flex-shrink: 0;
+  }
   .card-title {
     font-family: 'Baloo 2', 'Nunito', sans-serif;
-    font-size: 8.8pt;
+    font-size: 8.9pt;
     font-weight: 800;
-    line-height: 1.05;
+    line-height: 1.04;
     flex: 1;
   }
   .card-pill {
-    font-size: 5.5pt;
+    font-size: 5.4pt;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.25px;
-    padding: 0.45mm 1.3mm;
-    border-radius: 1.2mm;
+    letter-spacing: 0.2px;
+    padding: 0.4mm 1.2mm;
+    border-radius: 1.1mm;
     white-space: nowrap;
   }
+  .pill-hogar-header {
+    background: #fce8dc;
+    color: #8f3915;
+    border: 0.25mm solid #f3c2a5;
+  }
 
-  /* Marcos de ilustracion protagonista */
+  /* Frase satirica justo debajo del titulo */
+  .flavor-top {
+    font-size: 5.45pt;
+    line-height: 1.15;
+    font-style: italic;
+    font-weight: 600;
+    color: #544b3e;
+    background: #f5efe2;
+    padding: 0.9mm 2mm;
+    border-bottom: 0.28mm solid #d8cfc0;
+    flex-shrink: 0;
+  }
+
+  /* Ilustracion protagonista dinamica (ocupa todo el espacio libre, anclada arriba para no cortar cabezas) */
   .art-frame {
     position: relative;
     width: 100%;
     overflow: hidden;
     background: #efe8da;
     border-bottom: 0.35mm solid #26231f;
-    flex-shrink: 0;
+  }
+  .art-flex {
+    flex: 1 1 auto;
+    min-height: 22mm;
   }
   .art-frame img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center 18%;
     display: block;
   }
-  .art-character { height: 29mm; }
-  .art-standard { height: 32mm; }
-  .art-hito { height: 27.5mm; }
-  .art-event { height: 27.5mm; }
-  .art-main { height: 27mm; }
 
   /* Insignias sobre ilustracion */
   .overlay-badge-3plus {
@@ -569,22 +600,6 @@ ${GOOGLE_FONTS_LINK}
     border: 0.32mm solid #fdf3d7;
     line-height: 1.15;
   }
-  .overlay-hogar {
-    position: absolute;
-    top: 1.3mm;
-    left: 1.5mm;
-    background: #fce8dc;
-    color: #8f3915;
-    font-family: 'Baloo 2', sans-serif;
-    font-size: 6.5pt;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    padding: 0.2mm 1.8mm;
-    border-radius: 1.4mm;
-    border: 0.35mm solid #ba4f1d;
-    line-height: 1.15;
-  }
 
   /* Barra de coste en Hitos */
   .hito-cost-bar {
@@ -592,7 +607,7 @@ ${GOOGLE_FONTS_LINK}
     flex-wrap: wrap;
     align-items: center;
     gap: 0.9mm;
-    padding: 1.1mm 2mm;
+    padding: 1mm 2mm;
     border-bottom: 0.3mm solid #d8cfc0;
     flex-shrink: 0;
   }
@@ -604,7 +619,7 @@ ${GOOGLE_FONTS_LINK}
   .pill {
     font-size: 5.9pt;
     font-weight: 800;
-    padding: 0.3mm 1.3mm;
+    padding: 0.28mm 1.25mm;
     border-radius: 1.1mm;
     border: 0.28mm solid #c9c0b0;
     line-height: 1.1;
@@ -616,21 +631,21 @@ ${GOOGLE_FONTS_LINK}
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.9mm 2mm;
-    border-bottom: 0.3mm solid #c9c0b0;
+    padding: 0.8mm 2mm;
+    border-bottom: 0.28mm solid #c9c0b0;
     flex-shrink: 0;
   }
   .event-block-name {
-    font-size: 6pt;
+    font-size: 5.9pt;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.25px;
   }
   .sentiment-badge {
-    font-size: 5.8pt;
+    font-size: 5.7pt;
     font-weight: 800;
-    padding: 0.25mm 1.4mm;
-    border-radius: 1.2mm;
+    padding: 0.22mm 1.35mm;
+    border-radius: 1.1mm;
   }
   .sent-pos { background: #278a52; color: #ffffff; }
   .sent-neg { background: #b82929; color: #ffffff; }
@@ -640,15 +655,15 @@ ${GOOGLE_FONTS_LINK}
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1.1mm 2mm;
-    min-height: 5.6mm;
+    padding: 1mm 2mm;
+    min-height: 5.3mm;
     flex-shrink: 0;
   }
   .corner-block {
     display: inline-flex;
     align-items: center;
     gap: 0.9mm;
-    font-size: 5.9pt;
+    font-size: 5.8pt;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2px;
@@ -657,88 +672,76 @@ ${GOOGLE_FONTS_LINK}
     display: inline-flex;
     align-items: center;
     gap: 0.7mm;
-    font-size: 5.6pt;
+    font-size: 5.5pt;
     font-weight: 800;
-    padding: 0.3mm 1.3mm;
+    padding: 0.28mm 1.25mm;
     border-radius: 1.1mm;
     border: 0.25mm solid transparent;
   }
   .main-title-bar {
-    padding: 1.1mm 2.1mm;
-    border-bottom: 0.3mm solid #c9c0b0;
-    min-height: 6.4mm;
+    padding: 1mm 2mm;
+    border-bottom: 0.28mm solid #c9c0b0;
+    min-height: 6mm;
     display: flex;
     align-items: center;
     flex-shrink: 0;
   }
   .main-card-title {
     font-family: 'Baloo 2', 'Nunito', sans-serif;
-    font-size: 8.6pt;
+    font-size: 8.8pt;
     font-weight: 800;
-    line-height: 1.05;
+    line-height: 1.04;
     color: #26231f;
   }
 
-  /* Cuerpo mecanico y frase satirica */
-  .card-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 1.5mm 1.9mm 1.5mm;
-    gap: 1mm;
-    min-height: 0;
-    overflow: hidden;
+  /* Bloque inferior de mecanica (mas grande y en seminegrita legible) */
+  .card-bottom {
+    flex-shrink: 0;
+    padding: 1.4mm 1.8mm 1.5mm;
+    background: #fbf7ef;
   }
   .mech-box {
     background: #ffffff;
-    border: 0.28mm solid #dcd3c4;
+    border: 0.3mm solid #d8cfc0;
     border-radius: 1.6mm;
-    padding: 1.3mm 1.6mm;
-    font-size: 6.25pt;
-    line-height: 1.22;
-    color: #26231f;
+    padding: 1.4mm 1.7mm;
+    font-size: 7pt;
+    font-weight: 600;
+    line-height: 1.23;
+    color: #1f1c18;
     display: flex;
     flex-direction: column;
-    gap: 0.75mm;
+    gap: 0.85mm;
   }
+  .mech-box strong { font-weight: 800; color: #12100d; }
   .mech-character {
-    font-size: 5.85pt;
-    line-height: 1.18;
-    padding: 1.15mm 1.45mm;
-    gap: 0.6mm;
+    font-size: 6.35pt;
+    line-height: 1.19;
+    padding: 1.2mm 1.5mm;
+    gap: 0.7mm;
   }
   .mech-dream {
-    font-size: 6.35pt;
-    line-height: 1.22;
-    gap: 0.9mm;
+    font-size: 7.1pt;
+    line-height: 1.24;
+    gap: 1.1mm;
   }
   .mech-hito {
-    font-size: 6.1pt;
-    line-height: 1.2;
-    padding: 1.15mm 1.45mm;
-    gap: 0.65mm;
+    font-size: 6.85pt;
+    line-height: 1.22;
+    padding: 1.25mm 1.55mm;
+    gap: 0.8mm;
   }
   .mech-event {
-    font-size: 6.35pt;
-    line-height: 1.22;
+    font-size: 7.05pt;
+    line-height: 1.24;
   }
   .mech-main {
-    font-size: 6.25pt;
-    line-height: 1.2;
+    font-size: 7pt;
+    line-height: 1.23;
+    gap: 1mm;
   }
-  .flavor-box {
-    font-size: 5.65pt;
-    line-height: 1.15;
-    font-style: italic;
-    font-weight: 600;
-    color: #5c5346;
-    padding-top: 0.8mm;
-    border-top: 0.22mm dashed #d6ccbc;
-  }
-  .card-character .flavor-box {
-    font-size: 5.35pt;
-    line-height: 1.12;
+  .mech-pacto {
+    gap: 1.4mm;
   }
 </style>
 </head>
@@ -748,14 +751,13 @@ ${pages.join('\n')}
 </html>`;
 }
 
-// ==================== PDF 2A & 2B: TABLERO 42 x 42 CM (ALTERNADO + ILUSTRADO) ====================
+// ==================== PDF 2A & 2B: TABLERO 42 x 42 CM (PULIDO FASE 3C) ====================
 
 function getTileResourceKey(sp) {
   if (sp.type === 'corner') return null;
   if (sp.type === 'exchange') {
     return Object.keys(sp.params.gain || {})[0] || 'D';
   }
-  // Dice tile: buscar el recurso con ganancia positiva
   for (const resObj of Object.values(sp.params || {})) {
     if (resObj && typeof resObj === 'object') {
       for (const [k, v] of Object.entries(resObj)) {
@@ -779,16 +781,38 @@ function formatBoardSpaceBody(sp) {
   const p = sp.params || {};
   if (sp.type === 'corner') {
     if (sp.number === 1) {
-      return `<div class="tile-mech"><strong>Al pasar o caer:</strong> compra hasta 2 Hitos. <strong>Si caes exacto:</strong> -1 recurso en el primero.</div>`;
+      return `
+        <div class="tile-mech">
+          <div><strong>Al pasar o caer:</strong> compra hasta 2 Hitos.</div>
+          <div><strong>Si caes exacto:</strong> 1 recurso menos en el primero.</div>
+        </div>
+      `;
     }
     if (sp.number === 6) {
-      return `<div class="tile-mech"><strong>Pagas:</strong> 1 Dinero por cada 5 de Dinero (mín. 1 si tienes). Si tienes 0: -1 Salud Mental.</div>`;
+      return `
+        <div class="tile-mech">
+          <div>Pagas 1 Dinero por cada 5 de Dinero (mínimo 1 si tienes).</div>
+          <div style="margin-top:0.5mm;">Si tienes 0: pierdes 1 Salud Mental.</div>
+        </div>
+      `;
     }
     if (sp.number === 11) {
-      return `<div class="tile-mech"><strong>Elige:</strong> cambia hasta 2 recursos normales 1 por 1, o roba 2 cartas.</div>`;
+      return `
+        <div class="tile-mech">
+          Elige: cambia hasta 2 recursos normales por los 2 que tú elijas (sin contar Salud Física), o roba 2 cartas.
+        </div>
+      `;
     }
     if (sp.number === 16) {
-      return `<div class="tile-mech"><strong>1 Dinero y un dado:</strong> 1-3 nada; 4-5 +2 Dinero; 6 +4 Dinero. <strong>O pasa:</strong> +1 Salud Mental.</div>`;
+      return `
+        <div class="tile-dice">
+          <div class="dice-tag">${svgDieIcon(8, '#26231f')} Paga 1 Dinero y tira un dado:</div>
+          <div class="dice-line"><strong>1 a 3:</strong> nada</div>
+          <div class="dice-line"><strong>4 a 5:</strong> +2 Dinero</div>
+          <div class="dice-line"><strong>6:</strong> +4 Dinero</div>
+          <div class="dice-line"><strong>Si pasas:</strong> +1 Salud Mental</div>
+        </div>
+      `;
     }
   }
   if (sp.type === 'exchange') {
@@ -813,7 +837,7 @@ function formatBoardSpaceBody(sp) {
         .join(', ');
       return `<div class="dice-line"><strong>${rangeLabel}:</strong> ${eff}</div>`;
     });
-    return `<div class="tile-dice"><div class="dice-tag">${svgDieIcon(8, '#26231f')} Un dado</div>${rows.join('')}</div>`;
+    return `<div class="tile-dice"><div class="dice-tag">${svgDieIcon(8, '#26231f')} Tira un dado:</div>${rows.join('')}</div>`;
   }
   return '';
 }
@@ -833,17 +857,17 @@ function buildBoardInnerMarkup() {
       const art = getBoardArtUrl(`casilla_${sp.number}`);
       const flavor = BOARD_FLAVORS[sp.number] || '';
       return `
-        <div class="board-tile" style="grid-row:${row}; grid-column:${col}; border-color:${ac.border};">
+        <div class="board-tile" data-tile-num="${sp.number}" style="grid-row:${row}; grid-column:${col}; border-color:${ac.border};">
           <div class="tile-head" style="background:${ac.bg}; color:${ac.text};">
             <span class="tile-num">${sp.number}</span>
             <span class="tile-title-inline">${esc(sp.name)}</span>
           </div>
+          <div class="tile-flavor-top">${esc(flavor)}</div>
           <div class="tile-art-wrap">
             <img src="${art}" alt="${esc(sp.name)}" />
           </div>
           <div class="tile-lower" style="background:${ac.soft};">
             ${formatBoardSpaceBody(sp)}
-            <div class="tile-flavor">${esc(flavor)}</div>
           </div>
         </div>
       `;
@@ -918,7 +942,6 @@ const BOARD_CSS = `
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  /* 6 x 6 casillas -> tablero activo 384 x 384 mm (64 mm por casilla; centro 256 x 256 mm) */
   .board-frame {
     width: 384mm;
     height: 384mm;
@@ -948,97 +971,102 @@ const BOARD_CSS = `
   .tile-head {
     display: flex;
     align-items: center;
-    gap: 1.4mm;
-    padding: 1mm 1.5mm;
-    min-height: 6.2mm;
+    gap: 1.3mm;
+    padding: 0.9mm 1.4mm;
+    min-height: 5.8mm;
     flex-shrink: 0;
   }
   .tile-num {
     font-family: 'Baloo 2', sans-serif;
-    font-size: 9.5pt;
+    font-size: 9.4pt;
     font-weight: 800;
     background: rgba(255,255,255,0.22);
-    border-radius: 1.2mm;
-    padding: 0 1.4mm;
-    line-height: 1.15;
+    border-radius: 1.1mm;
+    padding: 0 1.3mm;
+    line-height: 1.12;
     flex-shrink: 0;
   }
   .tile-title-inline {
     font-family: 'Baloo 2', sans-serif;
-    font-size: 7.4pt;
+    font-size: 7.5pt;
     font-weight: 800;
     line-height: 1.02;
     flex: 1;
   }
+  .tile-flavor-top {
+    font-size: 5.15pt;
+    line-height: 1.12;
+    font-style: italic;
+    font-weight: 600;
+    color: #544b3e;
+    background: #f5efe2;
+    padding: 0.7mm 1.4mm;
+    border-bottom: 0.25mm solid rgba(38,35,31,0.22);
+    flex-shrink: 0;
+  }
   .tile-art-wrap {
-    height: 27mm;
+    flex: 1 1 auto;
+    min-height: 20mm;
     width: 100%;
     overflow: hidden;
     border-bottom: 0.35mm solid #26231f;
-    flex-shrink: 0;
   }
   .tile-art-wrap img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center 18%;
     display: block;
   }
   .tile-lower {
-    flex: 1;
-    padding: 1.2mm 1.4mm 1mm;
+    flex-shrink: 0;
+    padding: 1.3mm 1.5mm;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 0.7mm;
-    overflow: hidden;
+    justify-content: center;
   }
   .tile-mech {
-    font-size: 6pt;
-    line-height: 1.16;
-    color: #26231f;
+    font-size: 6.35pt;
+    font-weight: 600;
+    line-height: 1.18;
+    color: #1f1c18;
   }
+  .tile-mech strong { font-weight: 800; }
   .tile-ex {
     display: flex;
     flex-direction: column;
-    gap: 0.8mm;
+    gap: 0.9mm;
   }
   .ex-chip {
     display: block;
-    font-size: 6.3pt;
+    font-size: 6.7pt;
     font-weight: 800;
-    padding: 0.65mm 1.4mm;
+    padding: 0.75mm 1.4mm;
     border-radius: 1.1mm;
-    line-height: 1.1;
+    line-height: 1.12;
   }
-  .ex-pay { background: #fde2e2; color: #941b1b; border: 0.25mm solid #e09191; }
-  .ex-gain { background: #dcf4e6; color: #13542f; border: 0.25mm solid #6ec291; }
+  .ex-pay { background: #fde2e2; color: #941b1b; border: 0.28mm solid #e09191; }
+  .ex-gain { background: #dcf4e6; color: #13542f; border: 0.28mm solid #6ec291; }
   .tile-dice {
     display: flex;
     flex-direction: column;
     gap: 0.45mm;
-    font-size: 5.9pt;
-    line-height: 1.12;
+    font-size: 6.2pt;
+    font-weight: 600;
+    line-height: 1.14;
+    color: #1f1c18;
   }
   .dice-tag {
     display: inline-flex;
     align-items: center;
     gap: 0.8mm;
     font-weight: 800;
-    font-size: 6pt;
-    color: #3d3830;
+    font-size: 6.25pt;
+    color: #26231f;
   }
-  .dice-line { color: #26231f; }
-  .tile-flavor {
-    font-size: 5.3pt;
-    line-height: 1.12;
-    font-style: italic;
-    font-weight: 600;
-    color: #544b3e;
-    border-top: 0.2mm dashed rgba(38,35,31,0.22);
-    padding-top: 0.6mm;
-  }
+  .dice-line strong { font-weight: 800; }
 
-  /* Centro del tablero (4 x 4 = ~253 x 253 mm) */
+  /* Centro del tablero */
   .board-center {
     grid-row: 2 / 6;
     grid-column: 2 / 6;
@@ -1058,9 +1086,7 @@ const BOARD_CSS = `
     flex-direction: column;
     justify-content: space-between;
   }
-  .center-header-row {
-    text-align: center;
-  }
+  .center-header-row { text-align: center; }
   .brand-title {
     display: inline-block;
     font-family: 'Baloo 2', sans-serif;
@@ -1217,10 +1243,10 @@ ${buildBoardInnerMarkup()}
 
 function buildBoard4xA4Html() {
   const quadrants = [
-    { label: 'Hoja 1 de 4 · Superior izquierda', offsetX: 0, offsetY: 0, w: 198, h: 198, glueRight: true, glueBottom: true },
-    { label: 'Hoja 2 de 4 · Superior derecha', offsetX: -186, offsetY: 0, w: 198, h: 198, glueLeft: true, glueBottom: true },
-    { label: 'Hoja 3 de 4 · Inferior izquierda', offsetX: 0, offsetY: -186, w: 198, h: 198, glueRight: true, glueTop: true },
-    { label: 'Hoja 4 de 4 · Inferior derecha', offsetX: -186, offsetY: -186, w: 198, h: 198, glueLeft: true, glueTop: true },
+    { label: 'Hoja 1 de 4 · Superior izquierda', offsetX: 0, offsetY: 0, w: 198, h: 198, seams: 'Solape de 6 mm en bordes derecho e inferior' },
+    { label: 'Hoja 2 de 4 · Superior derecha', offsetX: -186, offsetY: 0, w: 198, h: 198, seams: 'Solape de 6 mm en bordes izquierdo e inferior' },
+    { label: 'Hoja 3 de 4 · Inferior izquierda', offsetX: 0, offsetY: -186, w: 198, h: 198, seams: 'Solape de 6 mm en bordes derecho y superior' },
+    { label: 'Hoja 4 de 4 · Inferior derecha', offsetX: -186, offsetY: -186, w: 198, h: 198, seams: 'Solape de 6 mm en bordes izquierdo y superior' },
   ];
 
   const boardMarkup = buildBoardInnerMarkup();
@@ -1229,16 +1255,15 @@ function buildBoard4xA4Html() {
       (q) => `
       <section class="a4-tile-page">
         <div class="tile-page-header">
-          <strong>Perfect Life — Tablero casero (4 hojas A4)</strong> · ${q.label} · Recorta por la línea exterior y pega usando el solape de 6 mm.
+          <strong>Perfect Life — Tablero casero (4 hojas A4)</strong> · ${q.label}
         </div>
         <div class="tile-viewport" style="width:${q.w}mm; height:${q.h}mm;">
           <div class="tile-inner" style="transform:translate(${q.offsetX}mm, ${q.offsetY}mm);">
             ${boardMarkup}
           </div>
-          ${q.glueRight ? `<div class="seam-guide seam-right">Solape 6 mm</div>` : ''}
-          ${q.glueLeft ? `<div class="seam-guide seam-left">Solape 6 mm</div>` : ''}
-          ${q.glueBottom ? `<div class="seam-guide seam-bottom">Solape 6 mm</div>` : ''}
-          ${q.glueTop ? `<div class="seam-guide seam-top">Solape 6 mm</div>` : ''}
+        </div>
+        <div class="tile-page-footer">
+          ${q.seams} · Recorta por la línea exterior discontinua y une las cuatro hojas alineando los bordes.
         </div>
       </section>
     `,
@@ -1269,8 +1294,15 @@ ${GOOGLE_FONTS_LINK}
   }
   .a4-tile-page:last-child { page-break-after: auto; }
   .tile-page-header {
-    font-size: 8pt;
-    color: #4a443b;
+    font-size: 8.5pt;
+    color: #26231f;
+    text-align: center;
+    width: 198mm;
+  }
+  .tile-page-footer {
+    font-size: 7.5pt;
+    font-weight: 700;
+    color: #6b6358;
     text-align: center;
     width: 198mm;
   }
@@ -1287,19 +1319,6 @@ ${GOOGLE_FONTS_LINK}
     width: 384mm;
     height: 384mm;
   }
-  .seam-guide {
-    position: absolute;
-    font-size: 6pt;
-    font-weight: 800;
-    color: #4a443b;
-    background: rgba(255,255,255,0.82);
-    padding: 0.5mm 1.5mm;
-    pointer-events: none;
-  }
-  .seam-right { top: 50%; right: 0; border-left: 0.3mm dashed #b82929; transform: translateY(-50%); }
-  .seam-left { top: 50%; left: 0; border-right: 0.3mm dashed #b82929; transform: translateY(-50%); }
-  .seam-bottom { bottom: 0; left: 50%; border-top: 0.3mm dashed #b82929; transform: translateX(-50%); }
-  .seam-top { top: 0; left: 50%; border-bottom: 0.3mm dashed #b82929; transform: translateX(-50%); }
 </style>
 </head>
 <body>
@@ -1446,6 +1465,7 @@ ${GOOGLE_FONTS_LINK}
     padding: 2mm 3.5mm;
     background: #2c3540;
     color: #fbf7ef;
+    flex-shrink: 0;
   }
   .mat-header-left { display: flex; align-items: baseline; gap: 2.5mm; }
   .mat-game {
@@ -1473,21 +1493,21 @@ ${GOOGLE_FONTS_LINK}
   }
   .mat-content {
     flex: 1;
-    padding: 2.4mm 3mm 2.2mm;
+    padding: 2.2mm 3mm 2.2mm;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 1.8mm;
+    gap: 2mm;
   }
   .tracks-section {
     display: flex;
     flex-direction: column;
-    gap: 1.6mm;
+    gap: 1.4mm;
+    flex-shrink: 0;
   }
   .res-track-grid {
     display: grid;
     grid-template-columns: 33mm repeat(10, 1fr);
-    grid-template-rows: 9.1mm 9.1mm;
+    grid-template-rows: 8.8mm 8.8mm;
     border: 0.48mm solid #26231f;
     border-radius: 2mm;
     overflow: hidden;
@@ -1524,7 +1544,7 @@ ${GOOGLE_FONTS_LINK}
   .sf-track-grid {
     display: grid;
     grid-template-columns: 33mm repeat(10, 1fr);
-    height: 11.4mm;
+    height: 10.8mm;
     border: 0.48mm solid #278a52;
     border-radius: 2mm;
     overflow: hidden;
@@ -1561,26 +1581,34 @@ ${GOOGLE_FONTS_LINK}
     line-height: 1.2;
   }
   .mat-reference {
+    flex: 1;
     background: #f3ede0;
-    border: 0.38mm solid #c9c0b0;
-    border-radius: 2mm;
-    padding: 1.7mm 2.6mm;
+    border: 0.42mm solid #c9c0b0;
+    border-radius: 2.2mm;
+    padding: 2.2mm 3mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.6mm;
   }
   .ref-title {
     font-family: 'Baloo 2', sans-serif;
-    font-size: 7.6pt;
+    font-size: 8.8pt;
     font-weight: 800;
     color: #26231f;
-    margin-bottom: 1mm;
+    line-height: 1;
   }
   .ref-cols {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1mm 3.2mm;
-    font-size: 6pt;
-    line-height: 1.22;
-    color: #2e2a24;
+    grid-auto-flow: row;
+    gap: 2mm 4mm;
+    font-size: 7.25pt;
+    font-weight: 600;
+    line-height: 1.32;
+    color: #26231f;
   }
+  .ref-cols strong { font-weight: 800; color: #12100d; }
 </style>
 </head>
 <body>
@@ -1595,195 +1623,10 @@ ${GOOGLE_FONTS_LINK}
 </html>`;
 }
 
-// ==================== PDF 4: HOJAS DE PUNTUACION Y FICHA INICIAL ====================
-
-function buildScoreSheetsHtml() {
-  const sheetCard = (idx) => `
-    <article class="score-sheet">
-      <header class="ss-head">
-        <span class="ss-title">PERFECT LIFE · Puntuación Final</span>
-        <span class="ss-num">Hoja ${idx}</span>
-      </header>
-      <table class="ss-table">
-        <thead>
-          <tr>
-            <th class="col-concept">Concepto</th>
-            <th>J1</th><th>J2</th><th>J3</th><th>J4</th><th>J5</th><th>J6</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td class="col-concept"><strong>Jugador</strong></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept"><strong>Personaje</strong></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept"><strong>Sueño Secreto</strong></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Dinero final</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Tiempo Libre final</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Salud Mental final</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Salud Física final</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept"><strong>Recursos con multiplicador</strong><br/><span class="tiny">Redondea medios puntos hacia arriba</span></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Hitos de Vida (y multiplicador)</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Bonus de Sueño Secreto</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="col-concept">Penalización Salud Física</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr class="row-total"><td class="col-concept"><strong>PUNTUACIÓN TOTAL</strong></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </tbody>
-      </table>
-      <div class="ss-tiebreakers">
-        <strong>Desempates:</strong> 1. Más Hitos de Vida · 2. Mayor Salud Física · 3. Mayor suma de Dinero + Tiempo Libre + Salud Mental (si persiste, victoria compartida).
-      </div>
-    </article>
-  `;
-
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8" />
-<title>Perfect Life — Hojas de Puntuación y Ficha Inicial</title>
-${GOOGLE_FONTS_LINK}
-<style>
-  @page { size: 210mm 297mm; margin: 0; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Nunito', 'Liberation Sans', sans-serif;
-    color: #26231f;
-    background: #ffffff;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .a4-score-page {
-    width: 210mm;
-    height: 297mm;
-    padding: 8mm;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .sheets-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5mm;
-  }
-  .score-sheet {
-    border: 0.45mm dashed #8c8376;
-    border-radius: 3mm;
-    background: #fbf7ef;
-    padding: 3mm;
-    display: flex;
-    flex-direction: column;
-    gap: 2mm;
-  }
-  .ss-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #2c3540;
-    color: #fdf3d7;
-    padding: 1.4mm 2.4mm;
-    border-radius: 1.8mm;
-  }
-  .ss-title { font-family: 'Baloo 2', sans-serif; font-size: 8.2pt; font-weight: 800; }
-  .ss-num { font-size: 6.4pt; opacity: 0.88; }
-  .ss-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 6.3pt;
-    background: #ffffff;
-  }
-  .ss-table th, .ss-table td {
-    border: 0.25mm solid #b8afa0;
-    padding: 1.2mm 1mm;
-    text-align: center;
-  }
-  .ss-table th { background: #f3ede0; font-weight: 800; }
-  .ss-table .col-concept { text-align: left; padding-left: 1.5mm; width: 43%; }
-  .tiny { font-size: 5.2pt; color: #6b6358; font-weight: 500; }
-  .row-total td { background: #fdf3d7; font-size: 7pt; padding: 1.6mm 1mm; }
-  .ss-tiebreakers {
-    font-size: 5.8pt;
-    line-height: 1.25;
-    color: #4a443b;
-  }
-  .token-zone {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10mm;
-    padding-top: 3.5mm;
-    border-top: 0.35mm dashed #c9c0b0;
-  }
-  .first-player-token {
-    width: 56mm;
-    height: 56mm;
-    border-radius: 50%;
-    border: 0.7mm dashed #5c5346;
-    padding: 2.2mm;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .token-inner {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, #fdf3d7 0%, #f5d887 100%);
-    border: 1mm solid #b87a0e;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 4mm;
-    gap: 1.4mm;
-  }
-  .token-title {
-    font-family: 'Baloo 2', sans-serif;
-    font-size: 11.5pt;
-    font-weight: 800;
-    color: #6e4704;
-    line-height: 1.05;
-  }
-  .token-sub {
-    font-size: 6.8pt;
-    font-weight: 700;
-    color: #7a4f06;
-    line-height: 1.22;
-  }
-  .token-note {
-    max-width: 96mm;
-    font-size: 7.5pt;
-    line-height: 1.4;
-    color: #4a443b;
-  }
-</style>
-</head>
-<body>
-  <section class="a4-score-page">
-    <div class="sheets-grid">
-      ${sheetCard(1)}
-      ${sheetCard(2)}
-      ${sheetCard(3)}
-      ${sheetCard(4)}
-    </div>
-    <div class="token-zone">
-      <div class="first-player-token">
-        <div class="token-inner">
-          ${svgStarIcon(20, '#b87a0e')}
-          <div class="token-title">Jugador Inicial</div>
-          <div class="token-sub">Pasa en sentido horario al empezar cada ronda en 3 a 6 jugadores</div>
-        </div>
-      </div>
-      <div class="token-note">
-        <strong>Ficha de Jugador Inicial (recortable):</strong><br/>
-        Recorta por la línea exterior discontinua. En partidas de 2 jugadores el orden de turno permanece fijo; en partidas de 3 a 6 jugadores esta ficha pasa al jugador de la izquierda al comienzo de cada nueva ronda.
-      </div>
-    </div>
-  </section>
-</body>
-</html>`;
-}
-
 // ==================== AUDITORIA AUTOMATICA Y EXPORTACION PDF ====================
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
-const ABBREV_RE = /\b(D|TL|SM|SF|1d6|2d6|pts)\b|\[Hogar\]/g;
+const ABBREV_RE = /\b(D|TL|SM|SF|1d6|2d6|pts)\b|\[Hogar\]|\bmín\./g;
 const BAD_TOKEN_RE = /\b(undefined|NaN)\b/i;
 
 function auditTextContent(label, text) {
@@ -1801,11 +1644,14 @@ function auditTextContent(label, text) {
   }
 }
 
-async function renderAndAuditPdf(browser, { name, html, pdfPath, width, height, checkCardOverflow = false, screenshotPath = null }) {
+async function renderAndAuditPdf(
+  browser,
+  { name, html, pdfPath, width, height, checkCardOverflow = false, checkBoardOverflow = false, screenshotPath = null },
+) {
   const tmpHtmlPath = path.join('/tmp', `pnp_${name.replace(/[^a-z0-9]/gi, '_')}.html`);
   fs.writeFileSync(tmpHtmlPath, html, 'utf8');
 
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1800 } });
+  const page = await browser.newPage({ viewport: { width: 1500, height: 1900 } });
   await page.goto(pathToFileURL(tmpHtmlPath).href, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
 
@@ -1821,15 +1667,16 @@ async function renderAndAuditPdf(browser, { name, html, pdfPath, width, height, 
       const cards = document.querySelectorAll('.card');
       cards.forEach((card) => {
         const id = card.getAttribute('data-card-id') || 'unknown';
-        const body = card.querySelector('.card-body');
         const img = card.querySelector('img');
         if (!img || !img.complete || img.naturalWidth === 0) {
           brokenImgs.push(id);
         }
         if (card.scrollHeight > card.clientHeight + 1) {
           bad.push({ id, where: 'card', scrollH: card.scrollHeight, clientH: card.clientHeight });
-        } else if (body && body.scrollHeight > body.clientHeight + 1) {
-          bad.push({ id, where: 'card-body', scrollH: body.scrollHeight, clientH: body.clientHeight });
+        }
+        const art = card.querySelector('.art-frame');
+        if (art && art.getBoundingClientRect().height < 60) {
+          bad.push({ id, where: 'art-too-small', h: Math.round(art.getBoundingClientRect().height) });
         }
       });
       const posEvents = document.querySelectorAll('.card-event[data-event-positive="true"]').length;
@@ -1850,11 +1697,33 @@ async function renderAndAuditPdf(browser, { name, html, pdfPath, width, height, 
     console.log(`  [OK] 154/154 cartas ilustradas, 0 desbordamientos, 4 eventos positivos verificados.`);
   }
 
+  // 3. Auditoria de desbordamiento en las 20 casillas del tablero
+  if (checkBoardOverflow) {
+    const bcheck = await page.evaluate(() => {
+      const bad = [];
+      const tiles = document.querySelectorAll('.board-tile');
+      tiles.forEach((tile) => {
+        const num = tile.getAttribute('data-tile-num');
+        if (tile.scrollHeight > tile.clientHeight + 1) {
+          bad.push({ tile: num, scrollH: tile.scrollHeight, clientH: tile.clientHeight });
+        }
+      });
+      return { total: tiles.length, bad };
+    });
+    if (bcheck.total !== 20) {
+      throw new Error(`[AUDITORIA FALLIDA] Se esperaban 20 casillas y hay ${bcheck.total}`);
+    }
+    if (bcheck.bad.length > 0) {
+      throw new Error(`[AUDITORIA FALLIDA] Desbordamiento en ${bcheck.bad.length} casillas: ${JSON.stringify(bcheck.bad)}`);
+    }
+    console.log(`  [OK] 20/20 casillas del tablero sin overflow (0 desbordamientos).`);
+  }
+
   if (screenshotPath) {
     await page.screenshot({ path: screenshotPath, fullPage: false });
   }
 
-  // 3. Exportar PDF
+  // 4. Exportar PDF
   await page.pdf({
     path: pdfPath,
     width,
@@ -1870,7 +1739,7 @@ async function renderAndAuditPdf(browser, { name, html, pdfPath, width, height, 
 }
 
 async function main() {
-  console.log('Generando Print & Play editorial ilustrado de Perfect Life...');
+  console.log('Generando Print & Play pulido (Fase 3C) de Perfect Life...');
   const chromePath = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) =>
     fs.existsSync(p),
   );
@@ -1891,7 +1760,7 @@ async function main() {
       width: '210mm',
       height: '297mm',
       checkCardOverflow: true,
-      screenshotPath: '/tmp/preview_cards_p1.png',
+      screenshotPath: '/tmp/preview_3c_cards.png',
     });
 
     await renderAndAuditPdf(browser, {
@@ -1900,7 +1769,8 @@ async function main() {
       pdfPath: path.join(OUT_DIR, '02a_tablero_42x42_imprenta.pdf'),
       width: '420mm',
       height: '420mm',
-      screenshotPath: '/tmp/preview_board.png',
+      checkBoardOverflow: true,
+      screenshotPath: '/tmp/preview_3c_board.png',
     });
 
     await renderAndAuditPdf(browser, {
@@ -1917,21 +1787,13 @@ async function main() {
       pdfPath: path.join(OUT_DIR, '03_tarjeta_jugador_A4.pdf'),
       width: '210mm',
       height: '297mm',
-      screenshotPath: '/tmp/preview_mat.png',
-    });
-
-    await renderAndAuditPdf(browser, {
-      name: '04_hojas_puntuacion_y_ficha_inicial_A4.pdf',
-      html: buildScoreSheetsHtml(),
-      pdfPath: path.join(OUT_DIR, '04_hojas_puntuacion_y_ficha_inicial_A4.pdf'),
-      width: '210mm',
-      height: '297mm',
+      screenshotPath: '/tmp/preview_3c_mat.png',
     });
   } finally {
     await browser.close();
   }
 
-  console.log('Print & Play editorial generado y auditado con exito en pnp_output/.');
+  console.log('Fase 3C completada (04_hojas_puntuacion_y_ficha_inicial_A4.pdf intacto).');
 }
 
 main().catch((err) => {
