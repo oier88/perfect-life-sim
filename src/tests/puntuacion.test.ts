@@ -1,0 +1,362 @@
+import { describe, expect, it } from 'vitest';
+import { loadRealGameData } from './helpers';
+import {
+  applyValidatedPensionMoves,
+  computeBaseRevealOrder,
+  computeFinalAwards,
+  formatSummaryText,
+  scoreAndRankPlayers,
+  scoreSingleEntry,
+} from '../puntuacion/calc';
+import { generateUnambiguousCode } from '../puntuacion/roomStore';
+import type { PlayerEntryInput } from '../puntuacion/types';
+
+const data = loadRealGameData();
+
+function makeEntry(overrides: Partial<PlayerEntryInput> & { id: string; name: string; dreamId: string }): PlayerEntryInput {
+  return {
+    resources: { D: 3, TL: 3, SM: 3, SF: 8 },
+    hitoIds: [],
+    pensionMoves: [],
+    pactStatus: 'none',
+    submittedAt: 1,
+    deviceOrigin: 'local',
+    ...overrides,
+  };
+}
+
+describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
+  it('calcula correctamente los 12 Sueños Secretos con multiplicadores y objetivos exactos', () => {
+    // 1. El Rentista: D x2 | +2 si >=3 Hitos
+    const rRentista = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '1',
+        name: 'A',
+        dreamId: 'rentista',
+        resources: { D: 5, TL: 2, SM: 2, SF: 8 },
+        hitoIds: ['huerto_urbano', 'perro_adoptado', 'teletrabajo'], // 3+3+3 = 9
+      }),
+    );
+    // 5*2 + 2 + 2 + 8 = 22 + 9 + 2 = 33
+    expect(rRentista.evaluation.objectiveMet).toBe(true);
+    expect(rRentista.evaluation.objectiveBonusPoints).toBe(2);
+    expect(rRentista.evaluation.totalScore).toBe(33);
+
+    // 2. Que me quiten lo bailao: TL x2 | +2 si TL-D >= 2 y >=2 Hitos
+    const rBailao = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '2',
+        name: 'B',
+        dreamId: 'que_me_quiten_lo_bailao',
+        resources: { D: 2, TL: 4, SM: 1, SF: 8 },
+        hitoIds: ['huerto_urbano', 'robot_aspirador'], // 6
+      }),
+    );
+    // 2 + 8 + 1 + 8 = 19 + 6 + 2 = 27
+    expect(rBailao.evaluation.objectiveMet).toBe(true);
+    expect(rBailao.evaluation.totalScore).toBe(27);
+
+    // 3. Paz Interior: SM x2 | +2 si SF >= 8 y >=1 Hito
+    const rPaz = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '3',
+        name: 'C',
+        dreamId: 'paz_interior',
+        resources: { D: 1, TL: 1, SM: 5, SF: 8 },
+        hitoIds: ['huerto_urbano'], // 3
+      }),
+    );
+    // 1 + 1 + 10 + 8 = 20 + 3 + 2 = 25
+    expect(rPaz.evaluation.objectiveMet).toBe(true);
+    expect(rPaz.evaluation.totalScore).toBe(25);
+
+    // 4. Alma Libre: TL x2 | +5 si 0 Pactos activos (incluidos en solitario) y >=2 Hitos
+    const rAlmaOk = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '4',
+        name: 'D',
+        dreamId: 'alma_libre',
+        resources: { D: 1, TL: 4, SM: 1, SF: 8 },
+        hitoIds: ['huerto_urbano', 'robot_aspirador'],
+        pactStatus: 'none',
+      }),
+    );
+    expect(rAlmaOk.evaluation.objectiveMet).toBe(true);
+    expect(rAlmaOk.evaluation.objectiveBonusPoints).toBe(5);
+    expect(rAlmaOk.evaluation.totalScore).toBe(1 + 8 + 1 + 8 + 6 + 5);
+
+    const rAlmaSoloFail = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '4b',
+        name: 'D2',
+        dreamId: 'alma_libre',
+        resources: { D: 1, TL: 4, SM: 1, SF: 8 },
+        hitoIds: ['huerto_urbano', 'robot_aspirador'],
+        pactStatus: 'lvl1', // incluye Pacto en solitario -> rompe Alma Libre
+      }),
+    );
+    expect(rAlmaSoloFail.evaluation.objectiveMet).toBe(false);
+    expect(rAlmaSoloFail.evaluation.objectiveBonusPoints).toBe(0);
+
+    // 5. Millonario en Terapia: D x1.5, SM x1.5 | +6 si D>=4 y SM>=4
+    const rMill = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '5',
+        name: 'E',
+        dreamId: 'millonario_terapia',
+        resources: { D: 5, TL: 2, SM: 5, SF: 8 },
+      }),
+    );
+    // 7.5 + 2 + 7.5 + 8 = 25.0 + 6 = 31
+    expect(rMill.evaluation.totalExact).toBe(31);
+    expect(rMill.evaluation.totalScore).toBe(31);
+
+    // 6. Nómada Digital: D x1.5, TL x1.5 | +6 si D>=4 y TL>=4
+    const rNom1 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '6',
+        name: 'F',
+        dreamId: 'nomada_digital',
+        resources: { D: 3, TL: 3, SM: 0, SF: 8 },
+      }),
+    );
+    // 4.5 + 4.5 + 0 + 8 = 17.0 -> 17 (NO 18)
+    expect(rNom1.evaluation.totalExact).toBe(17);
+    expect(rNom1.evaluation.totalScore).toBe(17);
+
+    const rNom2 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '6b',
+        name: 'F2',
+        dreamId: 'nomada_digital',
+        resources: { D: 3, TL: 2, SM: 0, SF: 8 },
+      }),
+    );
+    // 4.5 + 3.0 + 0 + 8 = 15.5 -> 16
+    expect(rNom2.evaluation.totalExact).toBe(15.5);
+    expect(rNom2.evaluation.totalScore).toBe(16);
+
+    // 7. Bohemio: TL x1.5, SM x1.5 | +5 si TL>=4 y SM>=4
+    const rBoh = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '7',
+        name: 'G',
+        dreamId: 'bohemio_feliz',
+        resources: { D: 0, TL: 5, SM: 4, SF: 8 },
+      }),
+    );
+    // 0 + 7.5 + 6 + 8 + 5 = 26.5 -> 27
+    expect(rBoh.evaluation.totalExact).toBe(26.5);
+    expect(rBoh.evaluation.totalScore).toBe(27);
+
+    // 8. Eterna Juventud: SF x2 | +4 si SF >= 9
+    const rJuv = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '8',
+        name: 'H',
+        dreamId: 'eterna_juventud',
+        resources: { D: 2, TL: 2, SM: 2, SF: 9 },
+      }),
+    );
+    // 2 + 2 + 2 + 18 + 4 = 28
+    expect(rJuv.evaluation.objectiveMet).toBe(true);
+    expect(rJuv.evaluation.totalScore).toBe(28);
+
+    // 9. Coleccionista de Logros: Hitos x1.5 | +4 con 3 Hitos, +7 con 4 Hitos
+    const rCol3 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '9',
+        name: 'I',
+        dreamId: 'coleccionista',
+        resources: { D: 1, TL: 1, SM: 1, SF: 8 },
+        hitoIds: ['huerto_urbano', 'robot_aspirador', 'teletrabajo'], // 9 * 1.5 = 13.5
+      }),
+    );
+    // 11 + 13.5 + 4 = 28.5 -> 29
+    expect(rCol3.evaluation.objectiveBonusPoints).toBe(4);
+    expect(rCol3.evaluation.totalExact).toBe(28.5);
+    expect(rCol3.evaluation.totalScore).toBe(29);
+
+    const rCol4 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '9b',
+        name: 'I2',
+        dreamId: 'coleccionista',
+        resources: { D: 1, TL: 1, SM: 1, SF: 8 },
+        hitoIds: ['piso_propiedad', 'coche_familiar', 'plan_pensiones', 'teletrabajo'], // 4+4+4+3=15 * 1.5 = 22.5
+      }),
+    );
+    // 11 + 22.5 + 7 = 40.5 -> 41
+    expect(rCol4.evaluation.objectiveBonusPoints).toBe(7);
+    expect(rCol4.evaluation.totalExact).toBe(40.5);
+    expect(rCol4.evaluation.totalScore).toBe(41);
+
+    // 10. El Equilibrista: recurso normal más bajo x3 (en empate, solo uno) | +6 si D,TL,SM >= 4
+    const rEqTie = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '10',
+        name: 'J',
+        dreamId: 'equilibrista',
+        resources: { D: 4, TL: 4, SM: 6, SF: 8 },
+      }),
+    );
+    // Solo un 4 se multiplica x3: 4*3 + 4 + 6 + 8 = 30, +6 objetivo = 36
+    expect(rEqTie.evaluation.lowestNormalKey).toBe('D');
+    expect(rEqTie.evaluation.resourceRawWeightedSum).toBe(30);
+    expect(rEqTie.evaluation.objectiveBonusPoints).toBe(6);
+    expect(rEqTie.evaluation.totalScore).toBe(36);
+
+    // 11. Señor/a de su Casa: D x1.5, +2 por Hito Hogar | +3 con 1 Hogar, +6 con 2+
+    const rCasa = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '11',
+        name: 'K',
+        dreamId: 'senor_casa',
+        resources: { D: 3, TL: 2, SM: 2, SF: 8 },
+        hitoIds: ['piso_propiedad', 'hipoteca_tipo_fijo'], // 4+3=7, 2 Hogar -> +4 extra Hogar, +6 objetivo
+      }),
+    );
+    // Recursos: 4.5 + 2 + 2 + 8 = 16.5; Hitos: 7; Hogar: 4; Obj: 6 => 33.5 -> 34
+    expect(rCasa.evaluation.hogarHitosCount).toBe(2);
+    expect(rCasa.evaluation.hogarBonusPoints).toBe(4);
+    expect(rCasa.evaluation.objectiveBonusPoints).toBe(6);
+    expect(rCasa.evaluation.totalExact).toBe(33.5);
+    expect(rCasa.evaluation.totalScore).toBe(34);
+
+    // 12. Compartir es vivir: SM x1.5, D x1.5 | +4 Nivel 1 (incluye en solitario), +7 Nivel 2
+    const rComp1 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '12',
+        name: 'L1',
+        dreamId: 'vida_en_pareja',
+        resources: { D: 3, TL: 2, SM: 3, SF: 8 },
+        pactStatus: 'lvl1',
+      }),
+    );
+    // 4.5 + 2 + 4.5 + 8 + 4 = 23.0 -> 23
+    expect(rComp1.evaluation.objectiveMet).toBe(true);
+    expect(rComp1.evaluation.objectiveBonusPoints).toBe(4);
+    expect(rComp1.evaluation.totalScore).toBe(23);
+
+    const rComp2 = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '12b',
+        name: 'L2',
+        dreamId: 'vida_en_pareja',
+        resources: { D: 3, TL: 2, SM: 3, SF: 8 },
+        pactStatus: 'lvl2',
+      }),
+    );
+    expect(rComp2.evaluation.objectiveBonusPoints).toBe(7);
+    expect(rComp2.evaluation.totalScore).toBe(26);
+  });
+
+  it('aplica Plan de pensiones privado + Perro adoptado + Fisio en nómina y revalida movimientos si bajan recursos', () => {
+    const entry = makeEntry({
+      id: 'pen-1',
+      name: 'Marta',
+      dreamId: 'equilibrista',
+      resources: { D: 6, TL: 4, SM: 2, SF: 5 },
+      hitoIds: ['plan_pensiones', 'perro_adoptado', 'fisio_nomina'], // 4+3+3 = 10
+      pensionMoves: [
+        { from: 'D', to: 'SM' },
+        { from: 'D', to: 'SM' },
+      ],
+    });
+    const res = scoreSingleEntry(data, entry);
+    // Tras reajuste: D=4, TL=4, SM=4, SF=5 -> Equilibrista x3 en uno: 12+4+4+5=25
+    // Hitos=10, Obj=+6, SF umbral 7 (Perro) -> raw penalty 2, Fisio -1 -> final penalty 1
+    // Total: 25 + 10 + 6 - 1 = 40
+    expect(res.finalResources).toEqual({ D: 4, TL: 4, SM: 4, SF: 5 });
+    expect(res.evaluation.sfThreshold).toBe(7);
+    expect(res.evaluation.sfPenaltyRaw).toBe(2);
+    expect(res.evaluation.sfPenaltyFinal).toBe(1);
+    expect(res.evaluation.totalScore).toBe(40);
+
+    // Revalidación cuando D baja a 1: solo 1 de los 2 movimientos es válido
+    const reval = applyValidatedPensionMoves(
+      { D: 1, TL: 4, SM: 2, SF: 8 },
+      [
+        { from: 'D', to: 'SM' },
+        { from: 'D', to: 'SM' },
+      ],
+      true,
+    );
+    expect(reval.validMoves).toHaveLength(1);
+    expect(reval.finalResources).toEqual({ D: 0, TL: 4, SM: 3, SF: 8 });
+  });
+
+  it('resuelve los 3 criterios de desempate en orden estricto y detecta victoria compartida', () => {
+    // 1.er desempate: más Hitos de Vida (ambos 25 pts)
+    const t1 = scoreAndRankPlayers(data, [
+      makeEntry({ id: 'a', name: 'A', dreamId: 'paz_interior', resources: { D: 5, TL: 5, SM: 3, SF: 9 }, hitoIds: [] }), // 5+5+6+9=25, 0 Hitos
+      makeEntry({ id: 'b', name: 'B', dreamId: 'paz_interior', resources: { D: 4, TL: 4, SM: 2, SF: 8 }, hitoIds: ['huerto_urbano'] }), // 4+4+4+8 + 3 + 2 = 25, 1 Hito
+    ]);
+    expect(t1[0].entry.id).toBe('b');
+    expect(t1[0].tieBreakReason).toContain('Hitos');
+
+    // 2.º desempate: mayor Salud Física final (mismos puntos y mismos Hitos)
+    const t2 = scoreAndRankPlayers(data, [
+      makeEntry({ id: 'a', name: 'A', dreamId: 'rentista', resources: { D: 4, TL: 4, SM: 4, SF: 8 }, hitoIds: [] }), // 8+4+4+8=24
+      makeEntry({ id: 'b', name: 'B', dreamId: 'rentista', resources: { D: 4, TL: 3, SM: 4, SF: 9 }, hitoIds: [] }), // 8+3+4+9=24, SF=9 > 8
+    ]);
+    expect(t2[0].entry.id).toBe('b');
+    expect(t2[0].tieBreakReason).toContain('Salud Física');
+
+    // 3.er desempate: mayor suma de recursos normales (mismos puntos, mismos Hitos, misma SF)
+    const t3 = scoreAndRankPlayers(data, [
+      makeEntry({ id: 'a', name: 'A', dreamId: 'rentista', resources: { D: 6, TL: 2, SM: 2, SF: 8 }, hitoIds: [] }), // 12+2+2+8=24, norm=10
+      makeEntry({ id: 'b', name: 'B', dreamId: 'rentista', resources: { D: 4, TL: 4, SM: 4, SF: 8 }, hitoIds: [] }), // 8+4+4+8=24, norm=12
+    ]);
+    expect(t3[0].entry.id).toBe('b');
+    expect(t3[0].tieBreakReason).toContain('recursos normales');
+
+    // Victoria compartida: todo exactamente igual
+    const tShared = scoreAndRankPlayers(data, [
+      makeEntry({ id: 'a', name: 'Ana', dreamId: 'rentista', resources: { D: 4, TL: 4, SM: 4, SF: 8 }, hitoIds: [] }),
+      makeEntry({ id: 'b', name: 'Luis', dreamId: 'rentista', resources: { D: 4, TL: 4, SM: 4, SF: 8 }, hitoIds: [] }),
+    ]);
+    expect(tShared[0].rank).toBe(1);
+    expect(tShared[1].rank).toBe(1);
+    expect(tShared[0].isWinner).toBe(true);
+    expect(tShared[1].isWinner).toBe(true);
+    expect(tShared[0].tieBreakReason).toContain('victoria compartida');
+  });
+
+  it('ordena revelación base de menor a mayor, genera menciones y códigos sin ambigüedades', () => {
+    const entries = [
+      makeEntry({ id: 'high', name: 'Alta', dreamId: 'rentista', resources: { D: 6, TL: 4, SM: 4, SF: 9 } }),
+      makeEntry({ id: 'low', name: 'Baja', dreamId: 'eterna_juventud', resources: { D: 1, TL: 1, SM: 1, SF: 10 } }),
+    ];
+    const order = computeBaseRevealOrder(data, entries);
+    expect(order).toEqual(['low', 'high']);
+
+    const ranked = scoreAndRankPlayers(data, entries);
+    const awards = computeFinalAwards(ranked);
+    expect(awards.length).toBeGreaterThan(0);
+    const summary = formatSummaryText(ranked, awards);
+    expect(summary).toContain('Perfect Life');
+    expect(summary).not.toContain('v1.3.3');
+
+    for (let i = 0; i < 50; i++) {
+      const code = generateUnambiguousCode(4);
+      expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    }
+  });
+});

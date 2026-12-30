@@ -274,7 +274,7 @@ export function renderInlineDecisionPanel(
       return `
         <div class="action-panel">
           <div class="action-panel-title">Casilla #6: Hacienda</div>
-          <div style="font-size:12.5px;">Pagas <strong>${req.taxD} de Dinero</strong> (1 de Dinero por cada 5 de Dinero que tengas, mínimo 1 si tienes).</div>
+          <div style="font-size:12.5px;">Pagas <strong>${req.taxD} de Dinero</strong> (1 de Dinero por cada 5 de Dinero o fracción: 1–5 pagas 1, 6–10 pagas 2, 11–15 pagas 3; pago obligatorio si tienes Dinero).</div>
           <div class="action-buttons">
             ${req.canUseRata ? `<button type="button" class="btn btn-primary" data-dec-str="use_rata">Usar El Amigo Rata (-1 Dinero -> pagar ${Math.max(0, req.taxD - 1)} de Dinero)</button>` : ''}
             <button type="button" class="btn btn-primary" data-dec-str="pay_D">Pagar ${req.taxD} de Dinero</button>

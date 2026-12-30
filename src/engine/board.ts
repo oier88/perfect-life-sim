@@ -505,10 +505,10 @@ function resolveBoardSpaceEffect(
       );
       return;
     }
-    // Punto 1: Math.max(1, Math.floor(D / 5)) si D > 0; si D == 0, -1 SM
+    // Casilla 6 (Hacienda): 1 de Dinero por cada 5 o fracción (Math.ceil(D / 5)) si D > 0; si D == 0, -1 SM
     const hasMoney = player.resources.D > 0;
     const inflationExtra = isInflationActiveForPlayer(state, player) ? 1 : 0;
-    let taxD = hasMoney ? Math.max(1, Math.floor(player.resources.D / 5)) + inflationExtra : 0;
+    let taxD = hasMoney ? Math.ceil(player.resources.D / 5) + inflationExtra : 0;
 
     let rataUsed = false;
     if (hasMoney && taxD > 0 && canUseAmigoRata(player)) {

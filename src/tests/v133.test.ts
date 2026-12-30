@@ -168,7 +168,7 @@ describe('Perfect Life v1.3.3: 4 Secret Dreams adjustments, card_texts alignment
     expect(sorted[1].playerId).toBe(0);
   });
 
-  it('enforces mandatory Dinero payment on Casilla 6 (Hacienda) when D > 0 and -1 SM only when D === 0', () => {
+  it('enforces mandatory Dinero payment Math.ceil(D/5) on Casilla 6 (Hacienda) for 0, 1, 5, 6, 10, 11, 15 D', () => {
     const { state, rng, logger } = createTestState(
       2,
       'v133-hacienda',
@@ -180,22 +180,82 @@ describe('Perfect Life v1.3.3: 4 Secret Dreams adjustments, card_texts alignment
     expect(hacienda.name).toBe('Hacienda');
 
     const p0 = state.players[0];
-    p0.position = 1; // index 1 + 4 = index 5 (Casilla 6: Hacienda)
-    p0.resources = { D: 10, TL: 3, SM: 5, SF: 8 };
     const origRoll = rng.rollDie.bind(rng);
-    rng.rollDie = () => 2; // 2+2 = 4 steps -> Hacienda
-    resolveMovementAndBoard(state, p0, rng, logger);
-    // 10 D -> pays floor(10/5) = 2 D mandatorily (cannot opt into -1 SM)
-    expect(p0.resources.D).toBe(8);
-    expect(p0.resources.SM).toBe(5);
+    rng.rollDie = () => 2; // 2+2 = 4 steps from index 1 -> index 5 (Casilla 6: Hacienda)
 
-    // D === 0 -> loses 1 SM
-    p0.position = 1;
-    p0.resources = { D: 0, TL: 3, SM: 5, SF: 8 };
-    resolveMovementAndBoard(state, p0, rng, logger);
+    const cases: Array<[number, number, number]> = [
+      // [initialD, expectedRemainingD, expectedRemainingSM]
+      [0, 0, 4],
+      [1, 0, 5],
+      [5, 4, 5],
+      [6, 4, 5],
+      [10, 8, 5],
+      [11, 8, 5],
+      [15, 12, 5],
+    ];
+    for (const [startD, expD, expSM] of cases) {
+      p0.position = 1;
+      p0.resources = { D: startD, TL: 3, SM: 5, SF: 8 };
+      resolveMovementAndBoard(state, p0, rng, logger);
+      expect(p0.resources.D).toBe(expD);
+      expect(p0.resources.SM).toBe(expSM);
+    }
     rng.rollDie = origRoll;
-    expect(p0.resources.D).toBe(0);
-    expect(p0.resources.SM).toBe(4);
+  });
+
+  it('applies single final rounding on totalExact (Nomada Digital D=3,TL=3 -> 9 and D=3,TL=2 -> 8) and solo Pacts in Alma Libre & Compartir es vivir', () => {
+    // 1. Redondeo único en Nómada Digital (D x1.5, TL x1.5)
+    const { state: sNom } = createTestState(
+      2,
+      'v133-round-nomada',
+      ['tradicional', 'hippie'],
+      ['nomada_digital', 'rentista'],
+      'v133',
+    );
+    const pNom = sNom.players[0];
+    // D=3, TL=3, SM=0, SF=8 -> 4.5 + 4.5 + 0 + 8 = 17.0 -> 17 (D+TL = 9.0, NO 10)
+    const evExact = evaluatePlayerScore(sNom, pNom, { D: 3, TL: 3, SM: 0, SF: 8 }, []);
+    expect(evExact.resourceRawWeightedSum).toBe(17);
+    expect(evExact.totalExact).toBe(17);
+    expect(evExact.totalScore).toBe(17);
+
+    // D=3, TL=2, SM=0, SF=8 -> 4.5 + 3.0 + 0 + 8 = 15.5 -> 16 (D+TL = 7.5 -> 8)
+    const evHalf = evaluatePlayerScore(sNom, pNom, { D: 3, TL: 2, SM: 0, SF: 8 }, []);
+    expect(evHalf.resourceRawWeightedSum).toBe(15.5);
+    expect(evHalf.totalExact).toBe(15.5);
+    expect(evHalf.totalScore).toBe(16);
+
+    // 2. Pacto en solitario cuenta como Nivel 1 activo para Compartir es vivir (+4) y bloquea Alma Libre (0)
+    const { state: sPact } = createTestState(
+      3,
+      'v133-solo-pact',
+      ['tradicional', 'hippie', 'montanero'],
+      ['alma_libre', 'vida_en_pareja', 'rentista'],
+      'v133',
+    );
+    const pAlma = sPact.players[0];
+    const pComp = sPact.players[1];
+    giveHito(sPact.data, pAlma, 'perro_adoptado');
+    giveHito(sPact.data, pAlma, 'robot_aspirador');
+    const soloForAlma = [
+      {
+        uid: 'sp-1',
+        cardId: 'startup_garaje',
+        name: 'Startup en el garaje',
+        incomeResource: 'D' as const,
+        lvl1: 1,
+        lvl2: 2,
+        level: 1 as const,
+        members: [pAlma.id],
+        blockedNextRound: [],
+      },
+    ];
+    expect(evaluatePlayerScore(sPact, pAlma, { D: 2, TL: 4, SM: 2, SF: 8 }, soloForAlma).objectiveMet).toBe(false);
+
+    const soloForComp = [{ ...soloForAlma[0], members: [pComp.id] }];
+    const evCompSolo = evaluatePlayerScore(sPact, pComp, { D: 2, TL: 2, SM: 2, SF: 8 }, soloForComp);
+    expect(evCompSolo.objectiveMet).toBe(true);
+    expect(evCompSolo.objectiveBonusPoints).toBe(4);
   });
 
   it('Contagio de gastroenteritis blocks SF healing below 10, but allows 1:1 overflow when already at 10 SF', () => {

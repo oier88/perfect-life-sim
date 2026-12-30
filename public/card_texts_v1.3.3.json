@@ -77,7 +77,7 @@
     "alma_libre": {
       "name": "Alma Libre",
       "badge": "3+",
-      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +5 puntos si terminas con 0 Pactos activos y mínimo 2 Hitos de Vida.",
+      "mechanic": "Multiplicador: Tiempo Libre x2. Objetivo: +5 puntos si terminas con 0 Pactos activos (incluidos en solitario) y mínimo 2 Hitos de Vida.",
       "flavor": "Sin hipotecas conjuntas, sin dramas de socios y sin pactar dónde se cena el domingo."
     },
     "millonario_terapia": {
@@ -118,7 +118,7 @@
     "vida_en_pareja": {
       "name": "Compartir es vivir",
       "badge": "3+",
-      "mechanic": "Multiplicador: Salud Mental x1,5 y Dinero x1,5. Objetivo: +4 puntos con al menos 1 Pacto activo de Nivel 1, o +7 puntos si es de Nivel 2.",
+      "mechanic": "Multiplicador: Salud Mental x1,5 y Dinero x1,5. Objetivo: +4 puntos con al menos 1 Pacto activo de Nivel 1 (incluidos en solitario), o +7 puntos si es de Nivel 2.",
       "flavor": "Has aguantado mudanzas, comidas familiares y montajes de IKEA sin apuñalar a nadie por la espalda."
     }
   },

@@ -142,6 +142,7 @@
       "params": {
         "rate_per_5_D": 1,
         "min_if_has_D": 1,
+        "rounding": "ceil",
         "alt_loss": {
           "SM": -1
         }

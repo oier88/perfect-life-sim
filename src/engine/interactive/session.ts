@@ -2346,7 +2346,7 @@ export class InteractiveGameSession {
 
       const hasMoney = player.resources.D > 0;
       const inflationExtra = isInflationActiveForPlayer(this.state, player) ? 1 : 0;
-      const baseTaxD = hasMoney ? Math.max(1, Math.floor(player.resources.D / 5)) + inflationExtra : 0;
+      const baseTaxD = hasMoney ? Math.ceil(player.resources.D / 5) + inflationExtra : 0;
       const canRata = hasMoney && baseTaxD > 0 && canUseAmigoRata(player);
 
       if (!hasMoney) {

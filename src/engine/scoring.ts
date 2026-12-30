@@ -26,9 +26,11 @@ export interface ScoreEvaluation {
   hogarBonusPoints: number;
   objectiveMet: boolean;
   objectiveBonusPoints: number;
+  totalExact: number;
   totalScore: number;
   activePactsCount: number;
   sharedPactsCount: number;
+  maxActivePactLevel: number;
   maxSharedPactLevel: number;
 }
 
@@ -44,8 +46,10 @@ export function getPlayerSfThreshold(state: GameState, player: PlayerState): num
 
 /**
  * Evalúa la puntuación exacta de un jugador dados unos recursos concretos.
- * Implementa el Punto 10: Math.ceil una sola vez sobre la suma total de los recursos multiplicados.
- * Implementa el Punto 3: "Vida en Pareja / Socio Fiel" exige al menos 1 Pacto COMPARTIDO activo (members.length >= 2).
+ * - Mantiene valores decimales exactos en recursos e Hitos y aplica redondeo hacia arriba
+ *   una única vez sobre la puntuación final total operando en medios puntos enteros.
+ * - Los Pactos en solitario (tras Puñalada trapera) cuentan como Pactos activos de Nivel 1
+ *   tanto para Alma Libre como para Compartir es vivir.
  */
 export function evaluatePlayerScore(
   state: GameState,
@@ -83,23 +87,26 @@ export function evaluatePlayerScore(
     else mSM = mult.lowest_normal;
   }
 
-  // Punto 10: redondeo hacia arriba una sola vez sobre el subtotal de recursos
+  // Mantener valores decimales exactos (en medios puntos) sin redondear por separado
   const resourceRawWeightedSum =
-    resources.D * mD + resources.TL * mTL + resources.SM * mSM + resources.SF * mSF;
-  const resourcePoints = Math.ceil(resourceRawWeightedSum - 1e-9);
+    Math.round(
+      (resources.D * mD + resources.TL * mTL + resources.SM * mSM + resources.SF * mSF) * 2,
+    ) / 2;
+  const resourcePoints = resourceRawWeightedSum;
 
-  // Hitos de Vida
+  // Hitos de Vida (mantener decimal exacto si aplica x1,5)
   const hitosCount = player.hitos.length;
   const hitosBasePoints = player.hitos.reduce((sum, h) => sum + h.pts, 0);
   const hitosMult = mult.hitos_pts ?? 1;
-  const hitosPointsFinal = Math.ceil(hitosBasePoints * hitosMult - 1e-9);
+  const hitosPointsFinal = Math.round(hitosBasePoints * hitosMult * 2) / 2;
 
   const hogarHitosCount = player.hitos.filter((h) => h.tags.includes('hogar')).length;
   const hogarBonusPoints = hogarHitosCount * (mult.hogar_bonus_each ?? 0);
 
-  // Pactos activos del jugador
+  // Pactos activos del jugador (incluidos Pactos en solitario de Nivel 1 tras Puñalada trapera)
   const activePacts = pacts.filter((p) => p.members.includes(player.id));
   const sharedPacts = activePacts.filter((p) => p.members.length >= 2);
+  const maxActivePactLevel = activePacts.reduce((m, p) => Math.max(m, p.level), 0);
   const maxSharedPactLevel = sharedPacts.reduce((m, p) => Math.max(m, p.level), 0);
 
   // Objetivo secreto
@@ -183,11 +190,11 @@ export function evaluatePlayerScore(
       break;
     }
     case 'active_pact_tiered': {
-      // Punto 3: exige al menos 1 Pacto COMPARTIDO activo
-      if (maxSharedPactLevel >= 2) {
+      // Un Pacto en solitario (Nivel 1) sí cuenta como Pacto activo de Nivel 1
+      if (maxActivePactLevel >= 2) {
         objectiveMet = true;
-        objectiveBonusPoints = obj.lvl2_pts ?? 6;
-      } else if (maxSharedPactLevel >= 1) {
+        objectiveBonusPoints = obj.lvl2_pts ?? 7;
+      } else if (maxActivePactLevel >= 1) {
         objectiveMet = true;
         objectiveBonusPoints = obj.lvl1_pts ?? 4;
       }
@@ -197,12 +204,17 @@ export function evaluatePlayerScore(
       break;
   }
 
-  const totalScore =
-    resourcePoints +
-    hitosPointsFinal +
-    hogarBonusPoints +
-    objectiveBonusPoints -
-    sfPenaltyFinal;
+  // Redondeo único hacia arriba sobre el total exacto (operando en medios puntos enteros)
+  const totalExact =
+    Math.round(
+      (resourceRawWeightedSum +
+        hitosPointsFinal +
+        hogarBonusPoints +
+        objectiveBonusPoints -
+        sfPenaltyFinal) *
+        2,
+    ) / 2;
+  const totalScore = Math.ceil(Math.round(totalExact * 2) / 2);
 
   return {
     sfThreshold,
@@ -219,9 +231,11 @@ export function evaluatePlayerScore(
     hogarBonusPoints,
     objectiveMet,
     objectiveBonusPoints,
+    totalExact,
     totalScore,
     activePactsCount: activePacts.length,
     sharedPactsCount: sharedPacts.length,
+    maxActivePactLevel,
     maxSharedPactLevel,
   };
 }

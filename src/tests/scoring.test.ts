@@ -18,13 +18,14 @@ describe('Puntuación final en orden estricto y criterios v1.0 / v1.1', () => {
     expect(ev.resourceRawWeightedSum).toBeCloseTo(19.0, 5);
     expect(ev.resourcePoints).toBe(19);
 
-    // Con D=3, TL=2, SM=2, SF=8 -> 17.5 -> ceil = 18
+    // Con D=3, TL=2, SM=2, SF=8 -> 17.5 exacto, redondeo único al final -> totalScore = 18
     const ev2 = evaluatePlayerScore(state, p0, { D: 3, TL: 2, SM: 2, SF: 8 }, []);
     expect(ev2.resourceRawWeightedSum).toBeCloseTo(17.5, 5);
-    expect(ev2.resourcePoints).toBe(18);
+    expect(ev2.totalExact).toBeCloseTo(17.5, 5);
+    expect(ev2.totalScore).toBe(18);
   });
 
-  it('exige Pacto COMPARTIDO para Vida en Pareja y aplica zero_active_pacts_and_min_hitos para Alma Libre v1.1', () => {
+  it('cuenta Pacto en solitario como Nivel 1 activo para Compartir es vivir y Alma Libre', () => {
     const { state } = createTestState(
       2,
       'solo-pact-dream',
@@ -49,12 +50,13 @@ describe('Puntuación final en orden estricto y criterios v1.0 / v1.1', () => {
       },
     ];
 
-    // Pacto en solitario NO cumple Vida en Pareja
+    // Pacto en solitario SÍ cuenta como Pacto activo de Nivel 1 (+4 pts en Compartir es vivir)
     const evSolo = evaluatePlayerScore(state, p0, { D: 2, TL: 2, SM: 2, SF: 8 }, soloPacts);
     expect(evSolo.activePactsCount).toBe(1);
     expect(evSolo.sharedPactsCount).toBe(0);
-    expect(evSolo.objectiveMet).toBe(false);
-    expect(evSolo.objectiveBonusPoints).toBe(0);
+    expect(evSolo.maxActivePactLevel).toBe(1);
+    expect(evSolo.objectiveMet).toBe(true);
+    expect(evSolo.objectiveBonusPoints).toBe(4);
 
     // Alma Libre v1.1 exige 0 pactos activos Y al menos 2 Hitos (+3 pts)
     const evAlma0Hitos = evaluatePlayerScore(state, p1, { D: 2, TL: 2, SM: 2, SF: 8 }, []);

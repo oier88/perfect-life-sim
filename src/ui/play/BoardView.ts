@@ -62,7 +62,7 @@ function getSpaceQuadrantClass(space: BoardSpaceDef): string {
 export function summarizeSpaceEffect(space: BoardSpaceDef): string {
   if (space.type === 'corner') {
     if (space.effect_code === 'market') return 'Compra hasta 2 Hitos (-1 exacto)';
-    if (space.effect_code === 'tax_hacienda') return '1 de Dinero por cada 5 (si 0: -1 Salud Mental)';
+    if (space.effect_code === 'tax_hacienda') return '1 de Dinero por cada 5 o fracción (si 0: -1 Salud Mental)';
     if (space.effect_code === 'crisis_40') return 'Cambia 2 recursos o roba 2 cartas';
     if (space.effect_code === 'loteria') return '1 Dinero y un dado o +1 Salud Mental';
   }
@@ -89,7 +89,7 @@ export function buildSpaceFullDescription(space: BoardSpaceDef): string {
       return 'Al pasar o caer: compra hasta 2 Hitos de Vida (máximo 4 en total). Si caes exacto: 1 recurso menos en el primero.';
     }
     if (space.effect_code === 'tax_hacienda') {
-      return 'Pagas 1 de Dinero por cada 5 de Dinero que tengas (mínimo 1 si tienes). Si tienes 0: pierdes 1 de Salud Mental.';
+      return 'Pagas 1 de Dinero por cada 5 de Dinero o fracción (de 1 a 5 pagas 1; de 6 a 10 pagas 2; de 11 a 15 pagas 3; pago obligatorio si tienes Dinero). Si tienes 0: pierdes 1 de Salud Mental.';
     }
     if (space.effect_code === 'crisis_40') {
       return 'Elige: cambia hasta 2 recursos normales por los 2 que tú elijas (sin contar Salud Física), o roba 2 cartas.';
