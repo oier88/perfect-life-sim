@@ -151,7 +151,11 @@ export function getResourceWeights(state: GameState, player: PlayerState): Resou
   const projectedSf = player.resources.SF - expectedAgingLoss;
 
   if (isSfHealingBlocked(state, player)) {
-    wSF = Math.max(wSF, player.resources.SF < baseThreshold ? 2.2 : 1.1);
+    if (player.resources.SF >= state.data.config.sf_cap) {
+      wSF = Math.max(wD, wTL, wSM);
+    } else {
+      wSF = Math.max(wSF, player.resources.SF < baseThreshold ? 2.2 : 1.1);
+    }
   } else if (player.resources.SF < baseThreshold) {
     wSF = Math.max(wSF, 2.35);
   } else if (projectedSf < targetSf) {
@@ -190,7 +194,7 @@ export function scoreResourceDelta(
     const val = delta[key] ?? 0;
     if (val === 0) continue;
     if (val > 0) {
-      if (key === 'SF' && isSfHealingBlocked(state, player)) continue;
+      if (key === 'SF' && isSfHealingBlocked(state, player) && player.resources.SF < state.data.config.sf_cap) continue;
       if (key === 'SF') {
         const room = Math.max(0, state.data.config.sf_cap - player.resources.SF);
         const direct = Math.min(room, val);
@@ -669,7 +673,7 @@ export function chooseBoardExchangeOrPlanB(
 
   if (planBCode === '1_tile_resource_or_1_card') {
     bestPlanBRes = getTileGainResource(gain);
-    if (bestPlanBRes === 'SF' && isSfHealingBlocked(state, player)) {
+    if (bestPlanBRes === 'SF' && isSfHealingBlocked(state, player) && player.resources.SF < state.data.config.sf_cap) {
       planBResAllowed = false;
       planBResVal = -Infinity;
     } else {

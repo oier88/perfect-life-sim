@@ -128,39 +128,51 @@ export function resolveCardPhase(
     }
 
     if (action.kind === 'play_combo') {
-      const comboSize = action.cards.length;
+      const requestedSize = action.cards.length;
       const icon = action.cards[0].def.icon;
-
-      if (comboSize === 2) {
-        state.metrics.combos2 += 1;
-        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo2 += 1;
-      } else if (comboSize === 3) {
-        state.metrics.combos3 += 1;
-        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo3 += 1;
-      }
 
       logger.log(
         state.round,
         state.currentAge,
         'turn_cards',
         player,
-        `Combo de ${comboSize} (${icon})`,
-        `${player.label} juega Combo de ${comboSize} [${icon}]: ${action.cards.map((c) => c.displayName).join(' + ')}.`,
+        `Combo de ${requestedSize} (${icon})`,
+        `${player.label} intenta Combo de ${requestedSize} [${icon}]: ${action.cards.map((c) => c.displayName).join(' + ')}.`,
       );
 
       // Resolver cada carta del combo en orden (priorizando ganancias antes que compras/descartes)
+      // Si se rechaza un Pacto no cuenta como carta jugada; si un rival anula una carta con Escudo sí cuenta.
       const ordered = [...action.cards].sort((a, b) => comboPlayPriority(a) - comboPlayPriority(b));
+      let playedCount = 0;
       for (const card of ordered) {
         if (!player.hand.some((c) => c.uid === card.uid)) continue;
-        playSingleCard(state, player, card, rng, logger, reactionCtx);
+        const outcome = playSingleCard(state, player, card, rng, logger, reactionCtx);
+        if (outcome === 'resolved') {
+          playedCount += 1;
+        }
+      }
+
+      if (playedCount < 2) {
+        if (playedCount === 1 && state.metrics.deepTelemetry) {
+          state.metrics.deepTelemetry.cardPhaseActions.single += 1;
+        }
+        return;
+      }
+
+      if (playedCount === 2) {
+        state.metrics.combos2 += 1;
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo2 += 1;
+      } else if (playedCount === 3) {
+        state.metrics.combos3 += 1;
+        if (state.metrics.deepTelemetry) state.metrics.deepTelemetry.cardPhaseActions.combo3 += 1;
       }
 
       // Bonus de robo de combo (se cobra aunque un rival anule una de las cartas con un Escudo)
       const hasAno = hasHitoPassive(player, 'combo_draw_upgrade');
       let bonusDraw = 0;
-      if (comboSize === 3) {
+      if (playedCount === 3) {
         bonusDraw = hasAno ? 2 : state.data.config.combo_rules.size_3_draw_bonus;
-      } else if (comboSize === 2 && hasAno) {
+      } else if (playedCount === 2 && hasAno) {
         bonusDraw = 1;
       }
 
@@ -172,7 +184,7 @@ export function resolveCardPhase(
           'turn_cards',
           player,
           'Bonus de robo por Combo',
-          `${player.label} roba ${drawn} carta(s) extra por Combo de ${comboSize}${hasAno ? ' (Año en el extranjero)' : ''}.`,
+          `${player.label} roba ${drawn} carta(s) extra por Combo de ${playedCount}${hasAno ? ' (Año en el extranjero)' : ''}.`,
         );
       }
 
@@ -888,7 +900,7 @@ function resolvePunaladaTrapera(
       const stolenList: string[] = [];
       for (let i = 0; i < stealCount; i++) {
         const w = getResourceWeights(state, winner);
-        const available = (['D', 'TL', 'SM', 'SF'] as const).filter(
+        const available = (['D', 'TL', 'SM'] as const).filter(
           (k) => expelled.resources[k] > 0,
         );
         if (available.length === 0) break;

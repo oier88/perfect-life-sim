@@ -344,12 +344,12 @@
     },
     "punalada_trapera": {
       "name": "Puñalada trapera",
-      "mechanic": "Nivel 1: Expulsas a tu socio y te quedas su beneficio. Nivel 2: Le expulsas, sigues solo en Nivel 1 y le robas 2 recursos. Plan B (sin Pactos): robas la renta de esta ronda de un Pacto ajeno.",
+      "mechanic": "Nivel 1: Expulsas a tu socio y te quedas su beneficio. Nivel 2: Le expulsas, sigues solo en Nivel 1 y le robas 2 recursos normales a tu elección. Plan B (sin Pactos): robas la renta de esta ronda de un Pacto ajeno.",
       "flavor": "Nada personal, son solo negocios… y que ya no me hacías falta para cobrar."
     },
     "abogado_picapleitos": {
       "name": "Abogado picapleitos",
-      "mechanic": "Reacción: Anula una Puñalada trapera contra ti y se la devuelves al traidor. Plan B (tu turno): Ignoras el Evento del Sistema de esta ronda y ganas +1 de Dinero.",
+      "mechanic": "Reacción: Anula una Puñalada trapera contra ti y se la devuelves al traidor. Plan B (Fase 1 ante Evento inmediato o en tu Fase de Cartas ante evento continuo): Ignoras el Evento del Sistema de esta ronda y ganas +1 de Dinero.",
       "variants": [
         {
           "name": "Abogado picapleitos",

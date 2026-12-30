@@ -707,7 +707,9 @@ export class InteractiveGameSession {
       this.isHuman(player) &&
       sfDelta > 0 &&
       options.allowSfOverflow !== false &&
-      (options.ignoreHealingBlock || !isSfHealingBlocked(this.state, player))
+      (options.ignoreHealingBlock ||
+        !isSfHealingBlocked(this.state, player) ||
+        player.resources.SF >= this.state.data.config.sf_cap)
     ) {
       const room = Math.max(0, this.state.data.config.sf_cap - player.resources.SF);
       const excess = sfDelta - Math.min(room, sfDelta);
@@ -745,7 +747,8 @@ export class InteractiveGameSession {
       key === 'SF' &&
       amount > 0 &&
       allowSfOverflow &&
-      !isSfHealingBlocked(this.state, player)
+      (!isSfHealingBlocked(this.state, player) ||
+        player.resources.SF >= this.state.data.config.sf_cap)
     ) {
       const room = Math.max(0, this.state.data.config.sf_cap - player.resources.SF);
       const excess = amount - Math.min(room, amount);
@@ -2122,7 +2125,10 @@ export class InteractiveGameSession {
       const planBMode: 'tile_resource' | 'any_normal' =
         planBCode === '1_tile_resource_or_1_card' ? 'tile_resource' : 'any_normal';
       const tileResource = getTileGainResource(gain);
-      const sfHealingBlocked = tileResource === 'SF' && isSfHealingBlocked(this.state, player);
+      const sfHealingBlocked =
+        tileResource === 'SF' &&
+        isSfHealingBlocked(this.state, player) &&
+        player.resources.SF < this.state.data.config.sf_cap;
 
       const econBlocked =
         space.icon === 'economia' &&
@@ -2380,7 +2386,7 @@ export class InteractiveGameSession {
               : `${player.label} usa El Amigo Rata (-1 D) y paga ${rem} D a Hacienda.`,
             this.logger.snapshotSingle(player, before),
           );
-        } else if (choice === 'pay_D') {
+        } else {
           loseResource(player, 'D', baseTaxD);
           this.logger.log(
             this.state.round,
@@ -2391,22 +2397,11 @@ export class InteractiveGameSession {
             `${player.label} paga ${baseTaxD} D a Hacienda.`,
             this.logger.snapshotSingle(player, before),
           );
-        } else {
-          loseResource(player, 'SM', 1);
-          this.logger.log(
-            this.state.round,
-            this.state.currentAge,
-            'turn_board',
-            player,
-            'Casilla 6: Hacienda',
-            `${player.label} evita pagar en Dinero a Hacienda y pierde 1 SM.`,
-            this.logger.snapshotSingle(player, before),
-          );
         }
         return;
       }
 
-      // Bot Hacienda
+      // Bot Hacienda (pago obligatorio en Dinero si D > 0)
       let taxD = baseTaxD;
       let rataUsed = false;
       if (canRata) {
@@ -2425,30 +2420,16 @@ export class InteractiveGameSession {
         );
         return;
       }
-      const chosen = choosePaymentOption(this.state, player, [{ D: taxD }, { SM: 1 }]);
-      if ((chosen.D ?? 0) > 0) {
-        loseResource(player, 'D', chosen.D!);
-        this.logger.log(
-          this.state.round,
-          this.state.currentAge,
-          'turn_board',
-          player,
-          'Casilla 6: Hacienda',
-          `${player.label} paga ${chosen.D} D a Hacienda${rataUsed ? ' (tras -1 D de El Amigo Rata)' : ''}.`,
-          this.logger.snapshotSingle(player, before),
-        );
-      } else {
-        loseResource(player, 'SM', chosen.SM ?? 1);
-        this.logger.log(
-          this.state.round,
-          this.state.currentAge,
-          'turn_board',
-          player,
-          'Casilla 6: Hacienda',
-          `${player.label} evita pagar en Dinero a Hacienda y pierde 1 SM.`,
-          this.logger.snapshotSingle(player, before),
-        );
-      }
+      loseResource(player, 'D', taxD);
+      this.logger.log(
+        this.state.round,
+        this.state.currentAge,
+        'turn_board',
+        player,
+        'Casilla 6: Hacienda',
+        `${player.label} paga ${taxD} D a Hacienda${rataUsed ? ' (tras -1 D de El Amigo Rata)' : ''}.`,
+        this.logger.snapshotSingle(player, before),
+      );
       return;
     }
 
@@ -2822,33 +2803,53 @@ export class InteractiveGameSession {
   }
 
   private async executeComboInteractive(player: PlayerState, cards: CardInstance[]): Promise<void> {
-    const comboSize = cards.length;
+    const requestedSize = cards.length;
     const icon = cards[0].def.icon;
-
-    if (comboSize === 2) this.state.metrics.combos2 += 1;
-    else if (comboSize === 3) this.state.metrics.combos3 += 1;
 
     this.logger.log(
       this.state.round,
       this.state.currentAge,
       'turn_cards',
       player,
-      `Combo de ${comboSize} (${icon})`,
-      `${player.label} juega Combo de ${comboSize} [${icon}]: ${cards.map((c) => c.displayName).join(' + ')}.`,
+      `Combo de ${requestedSize} (${icon})`,
+      `${player.label} juega Combo de ${requestedSize} [${icon}]: ${cards.map((c) => c.displayName).join(' + ')}.`,
     );
     this.emit();
 
-    const ordered = [...cards].sort((a, b) => comboPlayPriority(a) - comboPlayPriority(b));
+    // El jugador humano elige el orden de resolución (orden de selección); los bots usan prioridad automática.
+    const ordered = this.isHuman(player)
+      ? [...cards]
+      : [...cards].sort((a, b) => comboPlayPriority(a) - comboPlayPriority(b));
+    let playedCount = 0;
     for (const card of ordered) {
       if (!player.hand.some((c) => c.uid === card.uid)) continue;
-      await this.playSingleCardInteractive(player, card);
+      const outcome = await this.playSingleCardInteractive(player, card);
+      if (outcome === 'resolved') {
+        playedCount += 1;
+      }
     }
+
+    if (playedCount < 2) {
+      this.logger.log(
+        this.state.round,
+        this.state.currentAge,
+        'turn_cards',
+        player,
+        'Combo cancelado',
+        `El Combo de ${player.label} no se completa (solo se resolvieron ${playedCount} carta(s); sin bonus de Combo).`,
+      );
+      this.emit();
+      return;
+    }
+
+    if (playedCount === 2) this.state.metrics.combos2 += 1;
+    else if (playedCount === 3) this.state.metrics.combos3 += 1;
 
     const hasAno = hasHitoPassive(player, 'combo_draw_upgrade');
     let bonusDraw = 0;
-    if (comboSize === 3) {
+    if (playedCount === 3) {
       bonusDraw = hasAno ? 2 : this.state.data.config.combo_rules.size_3_draw_bonus;
-    } else if (comboSize === 2 && hasAno) {
+    } else if (playedCount === 2 && hasAno) {
       bonusDraw = 1;
     }
 
@@ -2860,7 +2861,7 @@ export class InteractiveGameSession {
         'turn_cards',
         player,
         'Bonus de robo por Combo',
-        `${player.label} roba ${drawn} carta(s) extra por Combo de ${comboSize}${hasAno ? ' (Año en el extranjero)' : ''}.`,
+        `${player.label} roba ${drawn} carta(s) extra por Combo de ${playedCount}${hasAno ? ' (Año en el extranjero)' : ''}.`,
       );
     }
 
@@ -3473,7 +3474,10 @@ export class InteractiveGameSession {
         }
         partner = bestPartner;
         const w = getResourceWeights(this.state, player);
-        bonus = !isSfHealingBlocked(this.state, player) && w.SF >= w.TL ? 'SF' : 'TL';
+        const sfUseful =
+          !isSfHealingBlocked(this.state, player) ||
+          player.resources.SF >= this.state.data.config.sf_cap;
+        bonus = sfUseful && w.SF >= w.TL ? 'SF' : 'TL';
       }
 
       const selfDelta: PartialResources = { [bonus]: 1, SM: 1 };
@@ -3971,18 +3975,28 @@ export class InteractiveGameSession {
       const beforeWinner = cloneResources(winner.resources);
       const beforeExpelled = cloneResources(expelled.resources);
 
+      const wasLvl2 = chosenPact.level === 2;
       this.state.metrics.punaladasBetrayal += 1;
       chosenPact.members = [winner.id];
       chosenPact.level = 1;
 
-      const stealCandidates = NORMAL_RESOURCES.filter((k) => expelled.resources[k] > 0);
-      let stolenNote = 'sin fichas que robar';
-      if (stealCandidates.length > 0) {
-        const w = getResourceWeights(this.state, winner);
-        const pickKey = [...stealCandidates].sort((a, b) => w[b] - w[a])[0];
-        loseResource(expelled, pickKey, 1);
-        gainResource(this.state, winner, pickKey, 1, { chooseOverflow: chooseOverflowResources });
-        stolenNote = `roba 1 ${pickKey}`;
+      let stolenNote = 'sin robo adicional (Nivel 1)';
+      if (wasLvl2) {
+        const stealCount = Number(card.def.params?.lvl2_steal ?? 2);
+        const stolenList: NormalResourceKey[] = [];
+        for (let i = 0; i < stealCount; i++) {
+          const stealCandidates = NORMAL_RESOURCES.filter((k) => expelled.resources[k] > 0);
+          if (stealCandidates.length === 0) break;
+          const w = getResourceWeights(this.state, winner);
+          const pickKey = [...stealCandidates].sort((a, b) => w[b] - w[a])[0];
+          loseResource(expelled, pickKey, 1);
+          gainResource(this.state, winner, pickKey, 1, { chooseOverflow: chooseOverflowResources });
+          stolenList.push(pickKey);
+        }
+        stolenNote =
+          stolenList.length > 0
+            ? `al ser Nivel 2, roba ${stolenList.length} recurso(s) normal(es): [${stolenList.join(', ')}]`
+            : 'al ser Nivel 2, sin recursos normales que robar';
       }
 
       if (expelled.character.weakness.code === 'on_perreria_or_pact_rejected') {

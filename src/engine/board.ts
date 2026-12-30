@@ -23,7 +23,6 @@ import {
 import {
   chooseBoardExchangeOrPlanB,
   chooseOverflowResources,
-  choosePaymentOption,
   computeEffectiveHitoCost,
   estimateBoardSpaceValue,
   evaluateHitoValue,
@@ -544,30 +543,16 @@ function resolveBoardSpaceEffect(
       return;
     }
 
-    const chosen = choosePaymentOption(state, player, [{ D: taxD }, { SM: 1 }]);
-    if ((chosen.D ?? 0) > 0) {
-      loseResource(player, 'D', chosen.D!);
-      logger.log(
-        state.round,
-        state.currentAge,
-        'turn_board',
-        player,
-        'Casilla 6: Hacienda',
-        `${player.label} paga ${chosen.D} D a Hacienda${rataUsed ? ' (tras -1 D de El Amigo Rata)' : ''}.`,
-        logger.snapshotSingle(player, before),
-      );
-    } else {
-      loseResource(player, 'SM', chosen.SM ?? 1);
-      logger.log(
-        state.round,
-        state.currentAge,
-        'turn_board',
-        player,
-        'Casilla 6: Hacienda',
-        `${player.label} evita pagar en Dinero a Hacienda y pierde 1 SM.`,
-        logger.snapshotSingle(player, before),
-      );
-    }
+    loseResource(player, 'D', taxD);
+    logger.log(
+      state.round,
+      state.currentAge,
+      'turn_board',
+      player,
+      'Casilla 6: Hacienda',
+      `${player.label} paga ${taxD} D a Hacienda${rataUsed ? ' (tras -1 D de El Amigo Rata)' : ''}.`,
+      logger.snapshotSingle(player, before),
+    );
     return;
   }
 

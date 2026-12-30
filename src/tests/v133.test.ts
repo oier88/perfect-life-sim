@@ -5,7 +5,13 @@ import type { GameData, PlayerScoreBreakdown } from '../engine/types';
 import type { CardTextsData } from '../engine/interactive/types';
 import { validateGameData } from '../engine/validator';
 import { compareScoreBreakdowns, evaluatePlayerScore, getNormalResourcesTotal } from '../engine/scoring';
-import { createTestState, giveHito, loadRealGameData } from './helpers';
+import { gainResource } from '../engine/resources';
+import { resolveMovementAndBoard } from '../engine/board';
+import { playSingleCard, resolveCardPhase } from '../engine/cards';
+import { offerEventShieldReaction } from '../engine/reactions';
+import { createTestState, giveHito, loadRealGameData, makeCardInstance } from './helpers';
+import { chooseOverflowResources, chooseShieldForThreat } from '../engine/bot';
+import type { ReactionContext } from '../engine/reactions';
 
 const dataV133: GameData = loadRealGameData();
 const textsV133: CardTextsData = JSON.parse(
@@ -160,5 +166,160 @@ describe('Perfect Life v1.3.3: 4 Secret Dreams adjustments, card_texts alignment
     const sorted = [pA, pB].sort(compareScoreBreakdowns);
     expect(sorted[0].playerId).toBe(1);
     expect(sorted[1].playerId).toBe(0);
+  });
+
+  it('enforces mandatory Dinero payment on Casilla 6 (Hacienda) when D > 0 and -1 SM only when D === 0', () => {
+    const { state, rng, logger } = createTestState(
+      2,
+      'v133-hacienda',
+      ['tradicional', 'hippie'],
+      ['el_rentista', 'paz_interior'],
+      'v133',
+    );
+    const hacienda = state.data.board[5];
+    expect(hacienda.name).toBe('Hacienda');
+
+    const p0 = state.players[0];
+    p0.position = 1; // index 1 + 4 = index 5 (Casilla 6: Hacienda)
+    p0.resources = { D: 10, TL: 3, SM: 5, SF: 8 };
+    const origRoll = rng.rollDie.bind(rng);
+    rng.rollDie = () => 2; // 2+2 = 4 steps -> Hacienda
+    resolveMovementAndBoard(state, p0, rng, logger);
+    // 10 D -> pays floor(10/5) = 2 D mandatorily (cannot opt into -1 SM)
+    expect(p0.resources.D).toBe(8);
+    expect(p0.resources.SM).toBe(5);
+
+    // D === 0 -> loses 1 SM
+    p0.position = 1;
+    p0.resources = { D: 0, TL: 3, SM: 5, SF: 8 };
+    resolveMovementAndBoard(state, p0, rng, logger);
+    rng.rollDie = origRoll;
+    expect(p0.resources.D).toBe(0);
+    expect(p0.resources.SM).toBe(4);
+  });
+
+  it('Contagio de gastroenteritis blocks SF healing below 10, but allows 1:1 overflow when already at 10 SF', () => {
+    const { state } = createTestState(2, 'v133-gastro', undefined, undefined, 'v133');
+    const gastro = state.data.system_events.find((e) => e.id === 'gastroenteritis')!;
+    state.activeEvent = gastro;
+
+    const p0 = state.players[0];
+    // Below 10 SF: healing is blocked and does not overflow
+    p0.resources = { D: 2, TL: 2, SM: 2, SF: 9 };
+    const resLow = gainResource(state, p0, 'SF', 2, { chooseOverflow: () => ['D', 'D'] });
+    expect(resLow.actualGained.SF).toBeUndefined();
+    expect(resLow.overflowed.D).toBeUndefined();
+    expect(p0.resources.SF).toBe(9);
+    expect(p0.resources.D).toBe(2);
+
+    // Already at 10 SF: 1:1 overflow to normal resource DOES apply
+    p0.resources = { D: 2, TL: 2, SM: 2, SF: 10 };
+    const resCap = gainResource(state, p0, 'SF', 2, { chooseOverflow: () => ['TL', 'TL'] });
+    expect(resCap.actualGained.SF).toBeUndefined();
+    expect(resCap.overflowed.TL).toBe(2);
+    expect(p0.resources.SF).toBe(10);
+    expect(p0.resources.TL).toBe(4);
+  });
+
+  it('Punalada trapera Level 2 steals only normal resources (D, TL, SM) and never Salud Fisica', () => {
+    const { state, rng, logger } = createTestState(
+      2,
+      'v133-punalada-no-sf',
+      ['tradicional', 'hippie'],
+      ['el_rentista', 'paz_interior'],
+      'v133',
+    );
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+    p0.resources = { D: 2, TL: 2, SM: 2, SF: 8 };
+    // Victim has 1 normal resource (D: 1) and 10 SF -> should steal only 1 D and NEVER touch SF
+    p1.resources = { D: 1, TL: 0, SM: 0, SF: 10 };
+    p1.hand = [];
+
+    state.pacts.push({
+      uid: 'pact-lvl2',
+      cardId: 'startup_garaje',
+      name: 'Startup en el garaje',
+      incomeResource: 'D',
+      lvl1: 1,
+      lvl2: 2,
+      level: 2,
+      members: [0, 1],
+      blockedNextRound: [],
+    });
+
+    const punalada = makeCardInstance(state.data, 'punalada_trapera', 'test-pun');
+    p0.hand = [punalada];
+    const reactionCtx: ReactionContext = {
+      state,
+      logger,
+      chooseShieldForThreat,
+      choosePrimoLejano: () => false,
+      chooseOverflow: chooseOverflowResources,
+    };
+
+    playSingleCard(state, p0, punalada, rng, logger, reactionCtx);
+    expect(p1.resources.D).toBe(0);
+    expect(p1.resources.SF).toBe(10);
+    expect(p0.resources.D).toBe(3);
+  });
+
+  it('Combo: rejected Pact cancels Combo bonus, while Shield-cancelled card still counts as played', () => {
+    const { state, rng, logger } = createTestState(
+      2,
+      'v133-combo-shield',
+      ['tradicional', 'hippie'],
+      ['el_rentista', 'paz_interior'],
+      'v133',
+    );
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+    giveHito(state.data, p0, 'ano_extranjero'); // Combo de 2 roba 1 carta extra
+
+    // Give p0 two economia cards: one opportunity + one perreria (paralela_hacienda)
+    // Give p1 Dinero en B shield to cancel paralela_hacienda
+    const c1 = makeCardInstance(state.data, 'paga_verano', 'c-econ-1');
+    const c2 = makeCardInstance(state.data, 'paralela_hacienda', 'c-econ-2');
+    const shield = makeCardInstance(state.data, 'dinero_en_b', 'c-shield');
+    p0.hand = [c1, c2];
+    p1.hand = [shield];
+    p0.resources = { D: 2, TL: 2, SM: 2, SF: 8 };
+    p1.resources = { D: 6, TL: 2, SM: 2, SF: 8 };
+
+    const reactionCtx: ReactionContext = {
+      state,
+      logger,
+      chooseShieldForThreat: (_s, _p, cands) => cands[0] ?? null,
+      choosePrimoLejano: () => false,
+      chooseOverflow: chooseOverflowResources,
+    };
+
+    resolveCardPhase(state, p0, rng, logger, reactionCtx);
+    expect(state.metrics.combos2).toBe(1);
+    expect(state.metrics.shieldsPlayed).toBe(1);
+    // p0 played both cards and drew 1 bonus card from Ano en el extranjero
+    expect(p0.hand.length).toBe(1);
+  });
+
+  it('Abogado picapleitos Plan B works in Phase 1 on immediate System Event and grants +1 D immediately', () => {
+    const { state, logger } = createTestState(2, 'v133-abogado-f1', undefined, undefined, 'v133');
+    const p0 = state.players[0];
+    p0.resources = { D: 2, TL: 2, SM: 2, SF: 8 };
+    const abogado = makeCardInstance(state.data, 'abogado_picapleitos', 'ab-1');
+    p0.hand = [abogado];
+
+    const boda = state.data.system_events.find((e) => e.id === 'boda_primo')!;
+    const reactionCtx: ReactionContext = {
+      state,
+      logger,
+      chooseShieldForThreat: (_s, _p, cands) => cands[0] ?? null,
+      choosePrimoLejano: () => false,
+      chooseOverflow: chooseOverflowResources,
+    };
+
+    const used = offerEventShieldReaction(reactionCtx, p0, boda);
+    expect(used).toBe(true);
+    expect(p0.roundFlags.ignoresCurrentEvent).toBe(true);
+    expect(p0.resources.D).toBe(3);
   });
 });

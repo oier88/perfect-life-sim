@@ -274,11 +274,10 @@ export function renderInlineDecisionPanel(
       return `
         <div class="action-panel">
           <div class="action-panel-title">Casilla #6: Hacienda</div>
-          <div style="font-size:12.5px;">Debes pagar <strong>${req.taxD} Dinero</strong> (1 por cada 5 Dinero, mínimo 1) o asumir <strong>-1 Salud Mental</strong>.</div>
+          <div style="font-size:12.5px;">Pagas <strong>${req.taxD} de Dinero</strong> (1 de Dinero por cada 5 de Dinero que tengas, mínimo 1 si tienes).</div>
           <div class="action-buttons">
-            ${req.canUseRata ? `<button type="button" class="btn btn-primary" data-dec-str="use_rata">Usar El Amigo Rata (-1 Dinero -> pagar ${Math.max(0, req.taxD - 1)} Dinero)</button>` : ''}
-            <button type="button" class="btn btn-primary" data-dec-str="pay_D">Pagar ${req.taxD} Dinero</button>
-            <button type="button" class="btn" data-dec-str="pay_SM">Perder 1 Salud Mental</button>
+            ${req.canUseRata ? `<button type="button" class="btn btn-primary" data-dec-str="use_rata">Usar El Amigo Rata (-1 Dinero -> pagar ${Math.max(0, req.taxD - 1)} de Dinero)</button>` : ''}
+            <button type="button" class="btn btn-primary" data-dec-str="pay_D">Pagar ${req.taxD} de Dinero</button>
           </div>
         </div>
       `;
@@ -287,11 +286,11 @@ export function renderInlineDecisionPanel(
       return `
         <div class="action-panel">
           <div class="action-panel-title">Casilla #16: Lotería de Navidad</div>
-          <div style="font-size:12.5px;">Paga <strong>${req.costD} Dinero</strong> y tira 1d6 (1–3 nada, 4–5 +2 Dinero, 6 +4 Dinero), o no juegues y gana <strong>+1 Salud Mental</strong>.</div>
+          <div style="font-size:12.5px;">Paga <strong>${req.costD} de Dinero</strong> y tira un dado (1–3 nada, 4–5 +2 de Dinero, 6 +4 de Dinero), o no juegues y gana <strong>+1 de Salud Mental</strong>.</div>
           <div class="action-buttons">
-            ${req.canUseRata ? `<button type="button" class="btn btn-primary" data-dec-str="play_rata">Jugar con El Amigo Rata (pagar ${Math.max(0, req.costD - 1)} Dinero)</button>` : ''}
-            ${req.canAfford ? `<button type="button" class="btn btn-primary" data-dec-str="play">Pagar ${req.costD} Dinero y jugar</button>` : ''}
-            <button type="button" class="btn" data-dec-str="skip">No jugar (+1 Salud Mental)</button>
+            ${req.canUseRata ? `<button type="button" class="btn btn-primary" data-dec-str="play_rata">Jugar con El Amigo Rata (pagar ${Math.max(0, req.costD - 1)} de Dinero)</button>` : ''}
+            ${req.canAfford ? `<button type="button" class="btn btn-primary" data-dec-str="play">Pagar ${req.costD} de Dinero y jugar</button>` : ''}
+            <button type="button" class="btn" data-dec-str="skip">No jugar (+1 de Salud Mental)</button>
           </div>
         </div>
       `;

@@ -136,11 +136,11 @@ export function gainResource(
   }
 
   // SF
-  if (!options.ignoreHealingBlock && isSfHealingBlocked(state, player)) {
+  const sfCap = state.data.config.sf_cap;
+  if (!options.ignoreHealingBlock && isSfHealingBlocked(state, player) && player.resources.SF < sfCap) {
     return { actualGained, overflowed };
   }
 
-  const sfCap = state.data.config.sf_cap;
   const allowOverflow = options.allowSfOverflow !== false;
   const ratio = state.data.config.sf_overflow_ratio;
 
