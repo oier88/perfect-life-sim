@@ -58,6 +58,12 @@ class SoundEffects {
     this.tone(540, 0.055, 0.045, 'triangle');
   }
 
+  public playSlotClick(progress = 0): void {
+    // Tono ligeramente ascendente conforme se frena la tragaperras
+    const freq = 420 + Math.round(progress * 260);
+    this.tone(freq, 0.048, 0.05, 'triangle');
+  }
+
   public playFlip(): void {
     this.tone(360, 0.09, 0.05, 'sine', 0);
     this.tone(520, 0.12, 0.055, 'sine', 0.055);

@@ -50,23 +50,22 @@ export function applyValidatedPensionMoves(
 
 export function buildSyntheticPacts(entry: PlayerEntryInput, numericPlayerId: number): PactInstance[] {
   if (entry.pactStatus === 'none') return [];
-  if (entry.pactStatus === 'lvl1') {
-    return [
-      {
-        uid: `pact-${entry.id}-1`,
-        cardId: 'viaje_colegas',
-        name: 'Pacto activo (Nivel 1)',
-        incomeResource: 'TL',
-        lvl1: 1,
-        lvl2: 2,
-        level: 1,
-        members: [numericPlayerId],
-        blockedNextRound: [],
-      },
-    ];
+  const pacts: PactInstance[] = [];
+  if (entry.pactStatus === 'lvl1' || entry.pactStatus === 'both') {
+    pacts.push({
+      uid: `pact-${entry.id}-1`,
+      cardId: 'viaje_colegas',
+      name: 'Pacto activo (Nivel 1)',
+      incomeResource: 'TL',
+      lvl1: 1,
+      lvl2: 2,
+      level: 1,
+      members: [numericPlayerId],
+      blockedNextRound: [],
+    });
   }
-  return [
-    {
+  if (entry.pactStatus === 'lvl2' || entry.pactStatus === 'both') {
+    pacts.push({
       uid: `pact-${entry.id}-2`,
       cardId: 'viaje_colegas',
       name: 'Pacto activo (Nivel 2)',
@@ -76,8 +75,9 @@ export function buildSyntheticPacts(entry: PlayerEntryInput, numericPlayerId: nu
       level: 2,
       members: [numericPlayerId, numericPlayerId + 1000],
       blockedNextRound: [],
-    },
-  ];
+    });
+  }
+  return pacts;
 }
 
 export function scoreSingleEntry(

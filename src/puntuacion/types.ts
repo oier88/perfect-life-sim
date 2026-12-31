@@ -1,7 +1,7 @@
 import type { NormalResourceKey, Resources } from '../engine/types';
 import type { ScoreEvaluation } from '../engine/scoring';
 
-export type PactStatus = 'none' | 'lvl1' | 'lvl2';
+export type PactStatus = 'none' | 'lvl1' | 'lvl2' | 'both';
 
 export interface PensionMove {
   from: NormalResourceKey;
@@ -19,6 +19,8 @@ export interface PlayerEntryInput {
   dreamId: string;
   submittedAt: number;
   deviceOrigin: 'local' | 'remote';
+  /** Optional lobby status: 'ready' when score submitted, 'joining' when connected before submitting */
+  status?: 'joining' | 'ready';
 }
 
 export interface PlayerScoredResult {
@@ -48,11 +50,11 @@ export interface RoomDocument {
   createdAt: number;
   updatedAt: number;
   phase: RoomPhase;
-  /** Number of players revealed so far during 'revealing' (0..N) */
+  /** Number of players revealed so far or ceremony replay token */
   revealStep: number;
-  /** Number of podium places revealed during 'podium' (1..3) */
+  /** Podium step (0 during auto-ceremony, >= 1 when ceremony completed / skipped) */
   podiumStep: number;
-  /** Player order snapshot (base ranking ascending, last to first) frozen when starting reveal */
+  /** Player order snapshot frozen when starting ceremony */
   revealOrder: string[];
   players: Record<string, PlayerEntryInput>;
 }

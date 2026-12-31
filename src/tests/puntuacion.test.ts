@@ -265,6 +265,20 @@ describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
     );
     expect(rComp2.evaluation.objectiveBonusPoints).toBe(7);
     expect(rComp2.evaluation.totalScore).toBe(26);
+
+    const rCompBoth = scoreSingleEntry(
+      data,
+      makeEntry({
+        id: '12c',
+        name: 'L3',
+        dreamId: 'vida_en_pareja',
+        resources: { D: 3, TL: 2, SM: 3, SF: 8 },
+        pactStatus: 'both',
+      }),
+    );
+    expect(rCompBoth.evaluation.maxActivePactLevel).toBe(2);
+    expect(rCompBoth.evaluation.objectiveBonusPoints).toBe(7);
+    expect(rCompBoth.evaluation.totalScore).toBe(26);
   });
 
   it('aplica Plan de pensiones privado + Perro adoptado + Fisio en nómina y revalida movimientos si bajan recursos', () => {

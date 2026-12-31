@@ -10,9 +10,15 @@
  * Si se deja vacío, la aplicación funcionará automáticamente en modo local (1 solo dispositivo)
  * sin requerir conexión ni configuración adicional.
  */
-export const FIREBASE_DATABASE_URL: string =
+const DEFAULT_FIREBASE_DATABASE_URL =
+  'https://perfect-life-82bb7-default-rtdb.europe-west1.firebasedatabase.app';
+
+export const FIREBASE_DATABASE_URL: string = (
   ((import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_FIREBASE_DATABASE_URL ?? '').trim().replace(/\/+$/, '');
+    ?.VITE_FIREBASE_DATABASE_URL ?? DEFAULT_FIREBASE_DATABASE_URL)
+)
+  .trim()
+  .replace(/\/+$/, '');
 
 export function isOnlineRoomsConfigured(): boolean {
   return FIREBASE_DATABASE_URL.startsWith('https://');

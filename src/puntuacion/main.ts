@@ -16,7 +16,6 @@ import {
   MAX_PENSION_MOVES,
   resourceFullName,
   scoreAndRankPlayers,
-  scoreSingleEntry,
 } from './calc';
 import {
   createEmptyRoom,
@@ -40,6 +39,7 @@ import {
   ICON_MOON,
   ICON_PLUS,
   ICON_QR,
+  ICON_REPEAT,
   ICON_SUN,
   ICON_TRASH,
   ICON_TROPHY,
@@ -57,6 +57,16 @@ import type {
 
 type ViewMode = 'home' | 'lobby' | 'form' | 'spoiler' | 'guest_wait' | 'reveal';
 
+type CeremonySubStage =
+  | 'base'
+  | 'calculating'
+  | 'out_of_podium'
+  | 'podium_3_orbit'
+  | 'podium_3_reveal'
+  | 'duel_scores'
+  | 'duel_spin'
+  | 'done';
+
 interface FormDraft {
   editingPlayerId: string | null;
   deviceOrigin: 'local' | 'remote';
@@ -72,26 +82,40 @@ interface FormDraft {
 }
 
 const THEME_KEY = 'perfect_life_score_theme';
+const CALCULATING_MESSAGES = [
+  'Aplicando Sueños Secretos...',
+  'Revisando la Salud Física a los 65...',
+  'Ajustando cuentas con Hacienda...',
+];
+
 const store = new RoomStore();
 
 let gameData: GameData | null = null;
 let cardTexts: CardTextsData | null = null;
 
 let view: ViewMode = 'home';
-let sessionMode: 'online' | 'local' = 'local';
+let sessionMode: 'online' | 'local' = 'online';
 let role: 'host' | 'guest' = 'host';
 let room: RoomDocument | null = null;
 let myPlayerId: string | undefined;
 let joinCodeInput = '';
 let statusError: string | null = null;
+let connectionWarning: string | null = null;
 let statusBusy = false;
 let spoilerPlayerName = '';
 let breakdownModalPlayerId: string | null = null;
 let formDraft: FormDraft = createBlankDraft('local');
 let unsubscribeOnline: (() => void) | null = null;
 let toastTimer: number | null = null;
-let lastAnimatedRevealStep = -1;
-let lastAnimatedPodiumStep = -1;
+
+// Estado local de la animación de ceremonia en 5 pasos
+let ceremonyStage: CeremonySubStage = 'base';
+let baseVisibleCount = 0;
+let calcMessageIndex = 0;
+let slotIndex2 = 0;
+let slotIndex1 = 1;
+let ceremonyTimers: number[] = [];
+let activeCeremonyRunKey = '';
 
 function createBlankDraft(origin: 'local' | 'remote'): FormDraft {
   return {
@@ -126,6 +150,18 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+function clearCeremonyTimers(): void {
+  for (const t of ceremonyTimers) {
+    window.clearTimeout(t);
+  }
+  ceremonyTimers = [];
+}
+
+function scheduleCeremony(fn: () => void, ms: number): void {
+  const id = window.setTimeout(fn, ms);
+  ceremonyTimers.push(id);
+}
+
 function showToast(message: string): void {
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
@@ -154,17 +190,26 @@ function buildQrSvg(text: string): string {
   return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
 }
 
-function preloadSecretDreamArt(data: GameData): void {
+function preloadArtAssets(data: GameData): void {
   for (const dream of data.secret_dreams) {
     const img = new Image();
     img.decoding = 'async';
     img.src = getCardArtUrl(dream.id);
   }
+  for (const ch of data.characters) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = getCardArtUrl(ch.id);
+  }
 }
 
-function getRoomPlayersList(r: RoomDocument | null): PlayerEntryInput[] {
+function getAllLobbyPlayers(r: RoomDocument | null): PlayerEntryInput[] {
   if (!r) return [];
   return Object.values(r.players).sort((a, b) => a.submittedAt - b.submittedAt);
+}
+
+function getReadyPlayers(r: RoomDocument | null): PlayerEntryInput[] {
+  return getAllLobbyPlayers(r).filter((p) => p.status !== 'joining' && Boolean(p.dreamId));
 }
 
 function persistSession(): void {
@@ -208,39 +253,247 @@ function revalidateDraftPension(): void {
   formDraft.pensionMoves = validMoves;
 }
 
+function togglePactOption(option: 'none' | 'lvl1' | 'lvl2'): void {
+  if (option === 'none') {
+    formDraft.pactStatus = 'none';
+    return;
+  }
+  const has1 = formDraft.pactStatus === 'lvl1' || formDraft.pactStatus === 'both';
+  const has2 = formDraft.pactStatus === 'lvl2' || formDraft.pactStatus === 'both';
+  const next1 = option === 'lvl1' ? !has1 : has1;
+  const next2 = option === 'lvl2' ? !has2 : has2;
+  if (next1 && next2) formDraft.pactStatus = 'both';
+  else if (next2) formDraft.pactStatus = 'lvl2';
+  else if (next1) formDraft.pactStatus = 'lvl1';
+  else formDraft.pactStatus = 'none';
+}
+
+function getPortraitUrl(r: PlayerScoredResult): string | null {
+  if (r.entry.characterId) return getCardArtUrl(r.entry.characterId);
+  return null;
+}
+
+function renderAvatarCircle(r: PlayerScoredResult, sizeClass = 'orbit-avatar'): string {
+  const url = getPortraitUrl(r);
+  if (url) {
+    return `<img class="${sizeClass}" src="${url}" alt="${escapeHtml(r.entry.name)}" />`;
+  }
+  return `<div class="${sizeClass}">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</div>`;
+}
+
+// ---------- Ceremonia en 5 pasos (100dvh, sincronizada) ----------
+
+function startStep1BaseRanking(playersCount: number): void {
+  clearCeremonyTimers();
+  ceremonyStage = 'base';
+  if (prefersReducedMotion()) {
+    baseVisibleCount = playersCount;
+    render();
+    return;
+  }
+  baseVisibleCount = 0;
+  render();
+  for (let i = 1; i <= playersCount; i++) {
+    scheduleCeremony(() => {
+      baseVisibleCount = i;
+      sound.playTick();
+      render();
+    }, i * 450);
+  }
+}
+
+function fireWinnerConfetti(): void {
+  if (prefersReducedMotion()) return;
+  void confetti({
+    particleCount: 80,
+    spread: 68,
+    origin: { y: 0.6 },
+    colors: ['#d49a3a', '#34d399', '#60a5fa', '#a855f7', '#eef2f7'],
+    disableForReducedMotion: true,
+  });
+}
+
+function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
+  clearCeremonyTimers();
+  const n = ranked.length;
+
+  if (prefersReducedMotion()) {
+    ceremonyStage = 'done';
+    render();
+    return;
+  }
+
+  // Paso 2: Calculando resultados (~2,8 s)
+  ceremonyStage = 'calculating';
+  calcMessageIndex = 0;
+  render();
+
+  scheduleCeremony(() => {
+    calcMessageIndex = 1;
+    render();
+  }, 920);
+
+  scheduleCeremony(() => {
+    calcMessageIndex = 2;
+    render();
+  }, 1860);
+
+  const runPaso4And5 = () => {
+    if (n >= 3) {
+      // Paso 4: Podio de 3 + órbitas de los 3 finalistas (~1,8 s) -> Revela 3.º (~2,5 s)
+      ceremonyStage = 'podium_3_orbit';
+      render();
+
+      scheduleCeremony(() => {
+        ceremonyStage = 'podium_3_reveal';
+        sound.playPodium(3);
+        render();
+
+        scheduleCeremony(() => {
+          runPaso5Duel();
+        }, 2500);
+      }, 1800);
+    } else {
+      // Con 2 jugadores se salta el Paso 4 y se pasa directo al Paso 5 (podio de 2)
+      runPaso5Duel();
+    }
+  };
+
+  const runPaso5Duel = () => {
+    // Paso 5.1: Mostrar únicamente las dos puntuaciones finales en 2.º y 1.º
+    ceremonyStage = 'duel_scores';
+    slotIndex2 = 0;
+    slotIndex1 = 1;
+    sound.playTick();
+    render();
+
+    scheduleCeremony(() => {
+      // Paso 5.2: Efecto tragaperras con curva ease-out (~3,5 s)
+      ceremonyStage = 'duel_spin';
+      render();
+
+      const totalSteps = 22;
+      const totalDurationMs = 3500;
+      const weights: number[] = [];
+      let sumW = 0;
+      for (let i = 0; i < totalSteps; i++) {
+        const t = i / (totalSteps - 1);
+        // Curva ease-out pronunciada: rápido al inicio, cada vez más lento al final
+        const w = 0.25 + Math.pow(t, 2.35) * 3.4;
+        weights.push(w);
+        sumW += w;
+      }
+
+      let elapsed = 0;
+      for (let step = 0; step < totalSteps; step++) {
+        const stepDelay = Math.round((weights[step] / sumW) * totalDurationMs);
+        elapsed += stepDelay;
+        const progress = step / (totalSteps - 1);
+
+        scheduleCeremony(() => {
+          if (step < totalSteps - 1) {
+            slotIndex2 = (slotIndex2 + 1) % 2;
+            slotIndex1 = (slotIndex1 + 1) % 2;
+            sound.playSlotClick(progress);
+            render();
+          } else {
+            // Paso 5.3: Detenerse simultáneamente en el 2.º y 1.º reales
+            ceremonyStage = 'done';
+            sound.playPodium(1);
+            fireWinnerConfetti();
+            render();
+          }
+        }, elapsed);
+      }
+    }, 950);
+  };
+
+  scheduleCeremony(() => {
+    if (n >= 4) {
+      // Paso 3: Fuera del podio (4.º, 5.º, 6.º) todos a la vez (~2,5 s)
+      ceremonyStage = 'out_of_podium';
+      sound.playFlip();
+      render();
+
+      scheduleCeremony(() => {
+        runPaso4And5();
+      }, 2500);
+    } else {
+      runPaso4And5();
+    }
+  }, 2800);
+}
+
+function syncCeremonyStateFromRoom(updated: RoomDocument): void {
+  if (!gameData) return;
+  const ready = getReadyPlayers(updated);
+  if (updated.phase === 'lobby') {
+    clearCeremonyTimers();
+    activeCeremonyRunKey = '';
+    return;
+  }
+
+  view = 'reveal';
+  const runKey = `${updated.phase}:${updated.revealStep}:${updated.podiumStep}`;
+  if (runKey === activeCeremonyRunKey) {
+    render();
+    return;
+  }
+  activeCeremonyRunKey = runKey;
+
+  if (updated.phase === 'base_ranking') {
+    startStep1BaseRanking(ready.length);
+  } else if (updated.phase === 'revealing') {
+    const ranked = scoreAndRankPlayers(gameData, ready);
+    startAutomaticCeremony(ranked);
+  } else if (updated.phase === 'podium') {
+    clearCeremonyTimers();
+    ceremonyStage = 'done';
+    render();
+  }
+}
+
+// ---------- Conexión Online / Salas ----------
+
 function startOnlineSubscription(code: string): void {
   if (unsubscribeOnline) {
     unsubscribeOnline();
     unsubscribeOnline = null;
   }
-  unsubscribeOnline = store.subscribeOnlineRoom(code, (updated) => {
-    const prevPhase = room?.phase;
-    const prevRevealStep = room?.revealStep ?? 0;
-    const prevPodiumStep = room?.podiumStep ?? 0;
-    room = updated;
-    persistSession();
+  unsubscribeOnline = store.subscribeOnlineRoom(
+    code,
+    (updated) => {
+      connectionWarning = null;
+      room = updated;
+      persistSession();
 
-    if (updated.phase !== 'lobby') {
-      view = 'reveal';
-      if (updated.phase === 'revealing' && updated.revealStep !== prevRevealStep) {
-        renderWithRevealEffects(prevPhase !== 'revealing' || updated.revealStep > prevRevealStep);
+      if (updated.phase !== 'lobby') {
+        syncCeremonyStateFromRoom(updated);
         return;
       }
-      if (updated.phase === 'podium' && updated.podiumStep !== prevPodiumStep) {
-        renderWithPodiumEffects();
-        return;
+
+      if (role === 'guest' && view === 'reveal') {
+        clearCeremonyTimers();
+        activeCeremonyRunKey = '';
+        const me = myPlayerId ? updated.players[myPlayerId] : undefined;
+        view = me && me.status !== 'joining' ? 'guest_wait' : 'form';
       }
-    } else if (role === 'guest' && view === 'reveal') {
-      view = myPlayerId && updated.players[myPlayerId] ? 'guest_wait' : 'form';
-    }
-    render();
-  });
+      render();
+    },
+    (err) => {
+      connectionWarning = `Problema de conexión con Firebase (${err.message}). Reintentando automáticamente...`;
+      render();
+    },
+  );
 }
 
 async function handleCreateOnlineRoom(): Promise<void> {
   statusError = null;
+  connectionWarning = null;
   if (!store.isOnlineAvailable()) {
-    handleStartLocalMode();
+    statusError =
+      'No hay URL de Firebase configurada. Usa el botón de modo 1 solo dispositivo si deseas jugar sin conexión.';
+    render();
     return;
   }
   statusBusy = true;
@@ -257,8 +510,8 @@ async function handleCreateOnlineRoom(): Promise<void> {
   } catch (err) {
     statusError =
       err instanceof Error
-        ? `${err.message}. Puedes usar el modo 1 solo dispositivo sin conexión.`
-        : 'No se pudo crear la sala online.';
+        ? `No se pudo conectar con Firebase para crear la sala: ${err.message}. Comprueba tu conexión o elige explícitamente el modo 1 solo dispositivo.`
+        : 'No se pudo conectar con Firebase para crear la sala.';
   } finally {
     statusBusy = false;
     render();
@@ -270,11 +523,14 @@ function handleStartLocalMode(): void {
     unsubscribeOnline();
     unsubscribeOnline = null;
   }
+  clearCeremonyTimers();
+  activeCeremonyRunKey = '';
   sessionMode = 'local';
   role = 'host';
   room = createEmptyRoom(generateUnambiguousCode(4));
   myPlayerId = undefined;
   statusError = null;
+  connectionWarning = null;
   view = 'lobby';
   persistSession();
   render();
@@ -283,14 +539,14 @@ function handleStartLocalMode(): void {
 async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
   const code = normalizeRoomCode(rawCode);
   statusError = null;
+  connectionWarning = null;
   if (code.length !== 4) {
     statusError = 'Introduce un código de sala de 4 caracteres.';
     render();
     return;
   }
   if (!store.isOnlineAvailable()) {
-    statusError =
-      'Las salas online aún no están configuradas en este despliegue. Usa el modo 1 solo dispositivo.';
+    statusError = 'La conexión online con Firebase no está configurada.';
     render();
     return;
   }
@@ -306,11 +562,38 @@ async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
     role = 'guest';
     room = found;
     myPlayerId = myPlayerId && found.players[myPlayerId] ? myPlayerId : generatePlayerId();
+
     if (found.phase !== 'lobby') {
-      view = 'reveal';
-    } else if (found.players[myPlayerId]) {
+      persistSession();
+      startOnlineSubscription(found.code);
+      syncCeremonyStateFromRoom(found);
+      return;
+    }
+
+    const existingMe = found.players[myPlayerId];
+    if (existingMe && existingMe.status !== 'joining') {
       view = 'guest_wait';
     } else {
+      // Registrar presencia en el lobby para que el anfitrión vea que este móvil se ha unido
+      const stub: PlayerEntryInput = existingMe ?? {
+        id: myPlayerId,
+        name: 'Jugador conectándose...',
+        resources: { D: 3, TL: 3, SM: 3, SF: 8 },
+        hitoIds: [],
+        pensionMoves: [],
+        pactStatus: 'none',
+        dreamId: '',
+        submittedAt: Date.now(),
+        deviceOrigin: 'remote',
+        status: 'joining',
+      };
+      try {
+        await store.upsertPlayerOnline(found.code, stub);
+        found.players[myPlayerId] = stub;
+      } catch {
+        // Si falla la presencia inicial, avisar pero permitir rellenar el formulario
+        connectionWarning = 'Conectado a la sala con señal inestable. Asegúrate de guardar tu ficha.';
+      }
       formDraft = createBlankDraft('remote');
       formDraft.editingPlayerId = myPlayerId;
       view = 'form';
@@ -318,7 +601,10 @@ async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
     persistSession();
     startOnlineSubscription(found.code);
   } catch (err) {
-    statusError = err instanceof Error ? err.message : 'Error al conectar con la sala.';
+    statusError =
+      err instanceof Error
+        ? `No se pudo conectar con Firebase para unirte a la sala: ${err.message}.`
+        : 'Error de conexión al unirte a la sala.';
   } finally {
     statusBusy = false;
     render();
@@ -338,7 +624,7 @@ function openFormForEdit(player: PlayerEntryInput): void {
   formDraft = {
     editingPlayerId: player.id,
     deviceOrigin: player.deviceOrigin,
-    name: player.name,
+    name: player.status === 'joining' ? '' : player.name,
     characterId: player.characterId ?? '',
     resources: { ...player.resources },
     hitoIds: [...player.hitoIds],
@@ -355,6 +641,11 @@ function openFormForEdit(player: PlayerEntryInput): void {
 
 async function handleSaveForm(): Promise<void> {
   if (!room || !gameData) return;
+  if (room.phase !== 'lobby') {
+    statusError = 'La ceremonia ya ha comenzado; no se pueden modificar las fichas.';
+    render();
+    return;
+  }
   const trimmedName = formDraft.name.trim();
   if (!trimmedName) {
     statusError = 'Escribe el nombre del jugador antes de guardar.';
@@ -387,6 +678,7 @@ async function handleSaveForm(): Promise<void> {
     dreamId: formDraft.dreamId,
     submittedAt: room.players[id]?.submittedAt ?? Date.now(),
     deviceOrigin: formDraft.deviceOrigin,
+    status: 'ready',
   };
 
   statusError = null;
@@ -395,13 +687,17 @@ async function handleSaveForm(): Promise<void> {
     render();
     try {
       await store.upsertPlayerOnline(room.code, entry);
+      connectionWarning = null;
       room = {
         ...room,
         updatedAt: Date.now(),
         players: { ...room.players, [id]: entry },
       };
     } catch (err) {
-      statusError = err instanceof Error ? err.message : 'No se pudieron guardar los datos.';
+      statusError =
+        err instanceof Error
+          ? `No se pudo enviar tu ficha a Firebase: ${err.message}. Comprueba tu conexión e inténtalo de nuevo.`
+          : 'No se pudo enviar tu ficha a la sala online.';
       statusBusy = false;
       render();
       return;
@@ -423,7 +719,6 @@ async function handleSaveForm(): Promise<void> {
     persistSession();
     view = 'guest_wait';
   } else {
-    // Pantalla anti-spoilers al añadir/editar un jugador en este dispositivo
     spoilerPlayerName = entry.name;
     view = 'spoiler';
   }
@@ -437,7 +732,7 @@ async function handleDeletePlayer(playerId: string): Promise<void> {
     try {
       await store.deletePlayerOnline(room.code, playerId);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Error al eliminar jugador');
+      showToast(err instanceof Error ? err.message : 'Error al eliminar jugador en Firebase');
       return;
     }
   }
@@ -448,77 +743,94 @@ async function handleDeletePlayer(playerId: string): Promise<void> {
   render();
 }
 
-async function syncRoomPatch(patch: Partial<RoomDocument>): Promise<void> {
-  if (!room) return;
-  room = { ...room, ...patch, updatedAt: Date.now() };
-  persistSession();
+async function syncRoomPatch(patch: Partial<RoomDocument>): Promise<boolean> {
+  if (!room) return false;
+  const nextRoom: RoomDocument = { ...room, ...patch, updatedAt: Date.now() };
   if (sessionMode === 'online') {
     try {
       await store.updateRoomPhaseOnline(room.code, {
-        phase: room.phase,
-        revealStep: room.revealStep,
-        podiumStep: room.podiumStep,
-        revealOrder: room.revealOrder,
+        phase: nextRoom.phase,
+        revealStep: nextRoom.revealStep,
+        podiumStep: nextRoom.podiumStep,
+        revealOrder: nextRoom.revealOrder,
         ...(patch.players ? { players: patch.players } : {}),
       });
+      connectionWarning = null;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Error al sincronizar con la sala');
+      connectionWarning =
+        err instanceof Error
+          ? `Error de conexión con Firebase al sincronizar la ceremonia: ${err.message}.`
+          : 'Error de conexión con Firebase al sincronizar la ceremonia.';
+      render();
+      return false;
     }
   }
+  room = nextRoom;
+  persistSession();
+  return true;
 }
 
-async function handleStartReveal(): Promise<void> {
+async function handleStartCeremony(): Promise<void> {
   if (!room || !gameData) return;
-  const players = getRoomPlayersList(room);
-  if (players.length < 2) return;
-  const order = computeBaseRevealOrder(gameData, players);
-  lastAnimatedRevealStep = -1;
-  lastAnimatedPodiumStep = -1;
-  view = 'reveal';
-  await syncRoomPatch({
+  const ready = getReadyPlayers(room);
+  if (ready.length < 2) return;
+  const order = computeBaseRevealOrder(gameData, ready);
+  const ok = await syncRoomPatch({
     phase: 'base_ranking',
-    revealStep: 0,
+    revealStep: (room.revealStep || 0) + 1,
     podiumStep: 0,
     revealOrder: order,
   });
-  render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (ok && room) {
+    syncCeremonyStateFromRoom(room);
+  }
 }
 
-async function handleAdvanceReveal(): Promise<void> {
+async function handleContinueFromBase(): Promise<void> {
   if (!room || !gameData) return;
-  const totalPlayers = room.revealOrder.length || getRoomPlayersList(room).length;
-
-  if (room.phase === 'base_ranking') {
-    await syncRoomPatch({ phase: 'revealing', revealStep: 1 });
-    renderWithRevealEffects(true);
-    return;
+  const ok = await syncRoomPatch({
+    phase: 'revealing',
+    revealStep: (room.revealStep || 0) + 1,
+    podiumStep: 0,
+  });
+  if (ok && room) {
+    syncCeremonyStateFromRoom(room);
   }
+}
 
-  if (room.phase === 'revealing') {
-    if (room.revealStep < totalPlayers) {
-      await syncRoomPatch({ phase: 'revealing', revealStep: room.revealStep + 1 });
-      renderWithRevealEffects(true);
-    } else {
-      await syncRoomPatch({ phase: 'podium', podiumStep: 1 });
-      renderWithPodiumEffects();
+async function handleSkipCeremony(): Promise<void> {
+  if (!room) return;
+  if (role === 'host') {
+    const ok = await syncRoomPatch({
+      phase: 'podium',
+      podiumStep: 1,
+    });
+    if (ok && room) {
+      syncCeremonyStateFromRoom(room);
     }
-    return;
+  } else {
+    clearCeremonyTimers();
+    ceremonyStage = 'done';
+    render();
   }
+}
 
-  if (room.phase === 'podium') {
-    const maxPodiumSteps = totalPlayers >= 3 ? 3 : 2;
-    if (room.podiumStep < maxPodiumSteps) {
-      await syncRoomPatch({ phase: 'podium', podiumStep: room.podiumStep + 1 });
-      renderWithPodiumEffects();
-    }
+async function handleReplayCeremony(): Promise<void> {
+  if (!room || !gameData) return;
+  breakdownModalPlayerId = null;
+  if (role === 'host') {
+    await handleStartCeremony();
+  } else {
+    startStep1BaseRanking(getReadyPlayers(room).length);
   }
 }
 
 async function handleNewGame(keepRoom: boolean): Promise<void> {
+  clearCeremonyTimers();
+  activeCeremonyRunKey = '';
   breakdownModalPlayerId = null;
-  lastAnimatedRevealStep = -1;
-  lastAnimatedPodiumStep = -1;
+  connectionWarning = null;
+  statusError = null;
   if (keepRoom && room && role === 'host') {
     view = 'lobby';
     await syncRoomPatch({
@@ -542,120 +854,7 @@ async function handleNewGame(keepRoom: boolean): Promise<void> {
   render();
 }
 
-function captureRowPositions(): Map<string, number> {
-  const map = new Map<string, number>();
-  document.querySelectorAll<HTMLElement>('.rank-row[data-player-id]').forEach((el) => {
-    const id = el.dataset.playerId;
-    if (id) map.set(id, el.getBoundingClientRect().top);
-  });
-  return map;
-}
-
-function animateRowsFlip(prevTops: Map<string, number>): void {
-  if (prefersReducedMotion() || prevTops.size === 0) return;
-  document.querySelectorAll<HTMLElement>('.rank-row[data-player-id]').forEach((el) => {
-    const id = el.dataset.playerId;
-    if (!id || !prevTops.has(id)) return;
-    const oldTop = prevTops.get(id)!;
-    const newTop = el.getBoundingClientRect().top;
-    const dy = oldTop - newTop;
-    if (Math.abs(dy) < 2) return;
-    el.style.transition = 'none';
-    el.style.transform = `translateY(${dy}px)`;
-    requestAnimationFrame(() => {
-      el.style.transition = 'transform 0.58s cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = 'translateY(0)';
-    });
-  });
-}
-
-function animateScoreCounter(el: HTMLElement, fromVal: number, toVal: number): void {
-  if (prefersReducedMotion() || fromVal === toVal) {
-    el.textContent = String(toVal);
-    return;
-  }
-  const duration = 680;
-  const start = performance.now();
-  let lastInt = fromVal;
-  const step = (now: number) => {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    const cur = Math.round(fromVal + (toVal - fromVal) * eased);
-    el.textContent = String(cur);
-    if (cur !== lastInt) {
-      lastInt = cur;
-      sound.playTick();
-    }
-    if (t < 1) {
-      requestAnimationFrame(step);
-    } else {
-      el.textContent = String(toVal);
-    }
-  };
-  requestAnimationFrame(step);
-}
-
-function renderWithRevealEffects(triggerFlip: boolean): void {
-  const prevTops = captureRowPositions();
-  render();
-  animateRowsFlip(prevTops);
-
-  if (!room || !gameData || room.phase !== 'revealing') return;
-  if (triggerFlip && room.revealStep !== lastAnimatedRevealStep) {
-    lastAnimatedRevealStep = room.revealStep;
-    const currentId = room.revealOrder[room.revealStep - 1];
-    const entry = currentId ? room.players[currentId] : undefined;
-    if (!entry) return;
-    const scored = scoreSingleEntry(gameData, entry, 0);
-
-    const flipEl = document.querySelector<HTMLElement>('.flip-card');
-    if (flipEl) {
-      if (prefersReducedMotion()) {
-        flipEl.classList.add('flipped');
-      } else {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            flipEl.classList.add('flipped');
-            sound.playFlip();
-          });
-        });
-      }
-    }
-
-    const counterEl = document.querySelector<HTMLElement>('[data-animate-score]');
-    if (counterEl) {
-      animateScoreCounter(counterEl, scored.baseScore, scored.evaluation.totalScore);
-    }
-
-    window.setTimeout(() => {
-      sound.playObjective(scored.evaluation.objectiveMet);
-    }, 380);
-  }
-}
-
-function renderWithPodiumEffects(): void {
-  render();
-  if (!room || room.phase !== 'podium') return;
-  if (room.podiumStep === lastAnimatedPodiumStep) return;
-  lastAnimatedPodiumStep = room.podiumStep;
-
-  const totalPlayers = room.revealOrder.length || getRoomPlayersList(room).length;
-  const maxSteps = totalPlayers >= 3 ? 3 : 2;
-  const placeRevealed = (maxSteps - room.podiumStep + 1) as 1 | 2 | 3;
-  sound.playPodium(placeRevealed);
-
-  if (room.podiumStep >= maxSteps && !prefersReducedMotion()) {
-    void confetti({
-      particleCount: 70,
-      spread: 62,
-      origin: { y: 0.62 },
-      colors: ['#d49a3a', '#34d399', '#60a5fa', '#a855f7', '#eef2f7'],
-      disableForReducedMotion: true,
-    });
-  }
-}
-
-// ---------- Rendering ----------
+// ---------- Renderizado ----------
 
 function renderHeader(): string {
   const isLight = getTheme() === 'light';
@@ -688,13 +887,12 @@ function renderHeader(): string {
 }
 
 function renderHome(): string {
-  const onlineReady = store.isOnlineAvailable();
   return `
     <section class="hero-block">
       <div class="hero-eyebrow">${ICON_TROPHY} Recuento a los 65 años</div>
       <h1 class="hero-title">Perfect Life</h1>
       <p class="hero-desc">
-        Introduce tus recursos, Hitos, Pactos y Sueño Secreto al acabar la Ronda 8 para revelar la clasificación final paso a paso.
+        Introduce tus recursos, Hitos, Pactos y Sueño Secreto al acabar la Ronda 8 para vivir la ceremonia de resultados en directo.
       </p>
     </section>
 
@@ -705,15 +903,11 @@ function renderHome(): string {
         <div>
           <h2 class="panel-title">Crear sala (Anfitrión)</h2>
           <p class="panel-sub">
-            ${
-              onlineReady
-                ? 'Genera un código de 4 letras y un QR para que cada jugador envíe su puntuación en secreto desde su móvil.'
-                : 'Inicia una mesa de puntuación en este dispositivo (puedes pasar el móvil de mano en mano sin revelar Sueños Secretos).'
-            }
+            Genera un código de 4 letras y un QR dinámico para que cada jugador envíe su puntuación en secreto desde su móvil.
           </p>
         </div>
         <button type="button" class="btn btn-primary btn-block" data-action="create-room" ${statusBusy ? 'disabled' : ''}>
-          ${ICON_QR} ${onlineReady ? 'Crear sala con QR' : 'Empezar en este dispositivo'}
+          ${ICON_QR} ${statusBusy ? 'Creando sala...' : 'Crear sala con QR'}
         </button>
       </div>
 
@@ -721,7 +915,7 @@ function renderHome(): string {
         <div>
           <h2 class="panel-title">Unirse a sala</h2>
           <p class="panel-sub">
-            Introduce el código de 4 caracteres que aparece en la pantalla del anfitrión o escanea su código QR.
+            Introduce el código de 4 caracteres de la pantalla del anfitrión o escanea su código QR.
           </p>
         </div>
         <div class="join-row">
@@ -742,33 +936,29 @@ function renderHome(): string {
       </div>
     </div>
 
-    ${
-      onlineReady
-        ? `
-      <div class="offline-banner">
-        <div>
-          <strong>¿Sin cobertura o preferís usar un solo teléfono?</strong>
-          <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">
-            El modo local funciona sin conexión y protege los Sueños Secretos entre jugadores.
-          </div>
+    <div class="offline-banner">
+      <div>
+        <strong>¿Prefieres usar un solo dispositivo sin conexión?</strong>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">
+          El modo local protege los Sueños Secretos entre jugadores al pasar el teléfono.
         </div>
-        <button type="button" class="btn btn-sm" data-action="start-local">
-          ${ICON_USERS} Modo 1 solo dispositivo
-        </button>
       </div>
-    `
-        : ''
-    }
+      <button type="button" class="btn btn-sm" data-action="start-local">
+        ${ICON_USERS} Modo 1 solo dispositivo
+      </button>
+    </div>
   `;
 }
 
 function renderLobby(): string {
   if (!room || !gameData) return '';
-  const players = getRoomPlayersList(room);
-  const canReveal = players.length >= 2 && players.length <= 6;
+  const allPlayers = getAllLobbyPlayers(room);
+  const readyPlayers = getReadyPlayers(room);
+  const canStart = readyPlayers.length >= 2 && readyPlayers.length <= 6;
   const shareUrl = `${getBasePageUrl()}?sala=${encodeURIComponent(room.code)}`;
 
   return `
+    ${connectionWarning ? `<div class="notice notice-danger">${escapeHtml(connectionWarning)}</div>` : ''}
     ${statusError ? `<div class="notice notice-danger">${escapeHtml(statusError)}</div>` : ''}
 
     ${
@@ -778,14 +968,14 @@ function renderLobby(): string {
         <div class="room-banner">
           <div class="qr-box" aria-label="Código QR de la sala">${buildQrSvg(shareUrl)}</div>
           <div>
-            <div class="pill pill-accent" style="margin-bottom:8px;">Sala multidispositivo activa</div>
+            <div class="pill pill-ok" style="margin-bottom:8px;">Sala online sincronizada</div>
             <div class="room-code-display">${escapeHtml(room.code)}</div>
             <p class="panel-sub" style="margin:8px 0 12px;">
-              Cada jugador escanea el QR o introduce este código para cargar sus datos en secreto. También puedes añadir jugadores desde este mismo dispositivo.
+              Escanea el QR o entra con este código para enviar tu puntuación en secreto. También puedes añadir jugadores desde este mismo dispositivo.
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn btn-sm" data-action="copy-link">
-                ${ICON_COPY} Copiar enlace
+              <button type="button" class="btn btn-sm btn-primary" data-action="copy-link">
+                ${ICON_COPY} Copiar enlace de invitación
               </button>
             </div>
           </div>
@@ -794,23 +984,19 @@ function renderLobby(): string {
     `
         : `
       <div class="panel">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-          <div>
-            <h2 class="panel-title">Mesa local (1 solo dispositivo)</h2>
-            <p class="panel-sub" style="margin-bottom:0;">
-              Añade entre 2 y 6 jugadores. Tras guardar cada ficha se oculta su Sueño Secreto para pasar el teléfono al siguiente.
-            </p>
-          </div>
-        </div>
+        <h2 class="panel-title">Mesa local (1 solo dispositivo)</h2>
+        <p class="panel-sub" style="margin-bottom:0;">
+          Añade entre 2 y 6 jugadores. Al guardar cada ficha se oculta su Sueño Secreto para pasar el dispositivo al siguiente.
+        </p>
       </div>
     `
     }
 
     <div class="panel">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <h2 class="panel-title" style="margin:0;">Jugadores listos (${players.length} / 6)</h2>
+        <h2 class="panel-title" style="margin:0;">Jugadores listos (${readyPlayers.length} / 6)</h2>
         ${
-          players.length < 6
+          allPlayers.length < 6
             ? `<button type="button" class="btn btn-sm" data-action="add-local-player">
                  ${ICON_PLUS} Añadir jugador en este dispositivo
                </button>`
@@ -820,12 +1006,13 @@ function renderLobby(): string {
 
       <div class="player-list">
         ${
-          players.length === 0
+          allPlayers.length === 0
             ? `<div class="notice" style="margin:6px 0 0;">
-                 Todavía no hay jugadores registrados. Añade al menos 2 jugadores (máximo 6) para iniciar la revelación.
+                 Esperando jugadores... Comparte el QR o añade entre 2 y 6 jugadores para iniciar la ceremonia.
                </div>`
-            : players
+            : allPlayers
                 .map((p) => {
+                  const isReady = p.status !== 'joining' && Boolean(p.dreamId);
                   const charObj = p.characterId
                     ? gameData!.characters.find((c) => c.id === p.characterId)
                     : undefined;
@@ -839,16 +1026,24 @@ function renderLobby(): string {
                         <div class="player-row-meta">
                           <div class="player-row-name">${escapeHtml(p.name)}</div>
                           <div class="player-row-sub">
-                            <span class="pill pill-ok">${ICON_CHECK} Listo</span>
-                            <span>${charObj ? escapeHtml(charObj.name) : 'Sin personaje'}</span>
-                            <span>${ICON_LOCK} Sueño oculto</span>
+                            ${
+                              isReady
+                                ? `<span class="pill pill-ok">${ICON_CHECK} Listo</span>
+                                   <span>${charObj ? escapeHtml(charObj.name) : 'Sin personaje'}</span>
+                                   <span>${ICON_LOCK} Sueño oculto</span>`
+                                : `<span class="pill pill-warn">En sala · escribiendo ficha...</span>`
+                            }
                           </div>
                         </div>
                       </div>
                       <div class="player-row-actions">
-                        <button type="button" class="icon-btn" data-action="edit-player" data-player-id="${escapeHtml(p.id)}" title="Editar ficha" aria-label="Editar">
-                          ${ICON_EDIT}
-                        </button>
+                        ${
+                          isReady
+                            ? `<button type="button" class="icon-btn" data-action="edit-player" data-player-id="${escapeHtml(p.id)}" title="Editar ficha" aria-label="Editar">
+                                 ${ICON_EDIT}
+                               </button>`
+                            : ''
+                        }
                         <button type="button" class="icon-btn" data-action="delete-player" data-player-id="${escapeHtml(p.id)}" title="Eliminar jugador" aria-label="Eliminar">
                           ${ICON_TRASH}
                         </button>
@@ -862,8 +1057,8 @@ function renderLobby(): string {
 
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;">
         <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">Salir de la mesa</button>
-        <button type="button" class="btn btn-primary" data-action="start-reveal" ${canReveal ? '' : 'disabled'}>
-          ${ICON_TROPHY} Revelar resultados ${ICON_ARROW_RIGHT}
+        <button type="button" class="btn btn-primary" data-action="start-reveal" ${canStart ? '' : 'disabled'}>
+          ${ICON_TROPHY} Iniciar ceremonia ${ICON_ARROW_RIGHT}
         </button>
       </div>
     </div>
@@ -879,8 +1074,8 @@ function renderForm(): string {
     formDraft.characterId === 'perroflauta' &&
     (formDraft.hitoIds.includes('fondo_indexado') || formDraft.hitoIds.includes('plan_pensiones'));
 
-  const currentPlayerCount = room ? Object.keys(room.players).length : 0;
-  const isLikelyTwoPlayers = currentPlayerCount <= 2;
+  const currentReadyCount = getReadyPlayers(room).length;
+  const isLikelyTwoPlayers = currentReadyCount <= 2;
 
   const { finalResources } = applyValidatedPensionMoves(
     formDraft.resources,
@@ -890,11 +1085,15 @@ function renderForm(): string {
   const canAddMoreMoves = formDraft.pensionMoves.length < MAX_PENSION_MOVES;
   const normalKeys: NormalResourceKey[] = ['D', 'TL', 'SM'];
 
+  const isNone = formDraft.pactStatus === 'none';
+  const hasLvl1 = formDraft.pactStatus === 'lvl1' || formDraft.pactStatus === 'both';
+  const hasLvl2 = formDraft.pactStatus === 'lvl2' || formDraft.pactStatus === 'both';
+
   return `
     <div class="panel">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
         <div>
-          <h2 class="panel-title" style="margin:0;">${formDraft.editingPlayerId && room?.players[formDraft.editingPlayerId] ? 'Editar puntuación' : 'Datos de final de partida'}</h2>
+          <h2 class="panel-title" style="margin:0;">${formDraft.editingPlayerId && room?.players[formDraft.editingPlayerId]?.status === 'ready' ? 'Editar puntuación' : 'Datos de final de partida'}</h2>
           <p class="panel-sub" style="margin:2px 0 0;">Introduce tus fichas exactas al finalizar la Ronda 8 (65 años).</p>
         </div>
         ${
@@ -904,6 +1103,7 @@ function renderForm(): string {
         }
       </div>
 
+      ${connectionWarning ? `<div class="notice notice-danger">${escapeHtml(connectionWarning)}</div>` : ''}
       ${statusError ? `<div class="notice notice-danger">${escapeHtml(statusError)}</div>` : ''}
       ${
         perroflautaWarn
@@ -935,7 +1135,7 @@ function renderForm(): string {
           <span>Personaje Público</span>
           <span class="pill">Opcional</span>
         </div>
-        <p class="form-hint">Se muestra en la revelación y el podio. Puedes dejarlo sin seleccionar.</p>
+        <p class="form-hint">Se muestra en la ceremonia y el podio. Puedes dejarlo sin seleccionar.</p>
         <div class="char-grid">
           <button type="button" class="select-tile ${formDraft.characterId === '' ? 'selected' : ''}" data-select-char="">
             <div class="tile-art" style="display:grid;place-items:center;color:var(--text-muted);font-weight:800;font-size:12px;">Sin elegir</div>
@@ -1084,28 +1284,25 @@ function renderForm(): string {
         }
       </div>
 
-      <!-- 5. Pactos activos -->
+      <!-- 5. Pactos activos (selección múltiple para Nivel 1 y Nivel 2) -->
       <div class="form-section">
         <div class="form-label">
           <span>Pactos activos al finalizar la partida</span>
+          <span class="pill">Puedes marcar Nivel 1 y Nivel 2 a la vez</span>
         </div>
         <div class="pact-options">
-          ${(
-            [
-              ['none', '0 Pactos activos'],
-              ['lvl1', 'Al menos 1 Pacto activo de Nivel 1 (incluye Pactos en solitario)'],
-              ['lvl2', 'Al menos 1 Pacto activo de Nivel 2'],
-            ] as Array<[PactStatus, string]>
-          )
-            .map(
-              ([val, label]) => `
-              <button type="button" class="pact-option ${formDraft.pactStatus === val ? 'selected' : ''}" data-select-pact="${val}">
-                <span>${label}</span>
-                ${formDraft.pactStatus === val ? `<span class="pill pill-accent">${ICON_CHECK}</span>` : ''}
-              </button>
-            `,
-            )
-            .join('')}
+          <button type="button" class="pact-option ${isNone ? 'selected' : ''}" data-toggle-pact="none" aria-pressed="${isNone}">
+            <span>0 Pactos activos</span>
+            ${isNone ? `<span class="pill pill-accent">${ICON_CHECK}</span>` : ''}
+          </button>
+          <button type="button" class="pact-option ${hasLvl1 ? 'selected' : ''}" data-toggle-pact="lvl1" aria-pressed="${hasLvl1}">
+            <span>Pacto activo de Nivel 1 (incluye Pactos en solitario)</span>
+            ${hasLvl1 ? `<span class="pill pill-accent">${ICON_CHECK}</span>` : ''}
+          </button>
+          <button type="button" class="pact-option ${hasLvl2 ? 'selected' : ''}" data-toggle-pact="lvl2" aria-pressed="${hasLvl2}">
+            <span>Pacto activo de Nivel 2</span>
+            ${hasLvl2 ? `<span class="pill pill-accent">${ICON_CHECK}</span>` : ''}
+          </button>
         </div>
       </div>
 
@@ -1140,7 +1337,7 @@ function renderForm(): string {
       </div>
 
       <button type="button" class="btn btn-primary btn-block" data-action="save-form" ${statusBusy ? 'disabled' : ''}>
-        ${ICON_LOCK} Guardar datos en secreto
+        ${ICON_LOCK} ${statusBusy ? 'Guardando...' : 'Guardar datos en secreto'}
       </button>
     </div>
   `;
@@ -1152,7 +1349,7 @@ function renderSpoilerScreen(): string {
       <div class="spoiler-icon">${ICON_CHECK}</div>
       <h2 class="panel-title" style="margin:0;">Datos de ${escapeHtml(spoilerPlayerName)} guardados</h2>
       <p class="panel-sub" style="max-width:420px;margin:0;">
-        El Sueño Secreto ya está protegido. Pasa el dispositivo al siguiente jugador o vuelve a la sala para iniciar la revelación.
+        El Sueño Secreto ya está protegido. Pasa el dispositivo al siguiente jugador o vuelve a la sala para iniciar la ceremonia.
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px;">
         <button type="button" class="btn btn-primary" data-action="back-to-lobby">
@@ -1165,20 +1362,21 @@ function renderSpoilerScreen(): string {
 
 function renderGuestWait(): string {
   const me = room && myPlayerId ? room.players[myPlayerId] : undefined;
-  const count = room ? Object.keys(room.players).length : 0;
+  const readyCount = getReadyPlayers(room).length;
   return `
+    ${connectionWarning ? `<div class="notice notice-danger">${escapeHtml(connectionWarning)}</div>` : ''}
     <div class="panel spoiler-screen">
       <div class="spoiler-icon">${ICON_LOCK}</div>
-      <h2 class="panel-title" style="margin:0;">Ficha enviada en secreto</h2>
+      <h2 class="panel-title" style="margin:0;">Puntuación lista y guardada</h2>
       <p class="panel-sub" style="max-width:440px;margin:0;">
-        ${me ? `Tus datos (${escapeHtml(me.name)}) ya están en la sala ${escapeHtml(room?.code ?? '')}.` : 'Tus datos ya están guardados.'}
-        En cuanto el anfitrión pulse «Revelar resultados», esta pantalla se sincronizará automáticamente.
+        ${me ? `Tu ficha (${escapeHtml(me.name)}) está lista en la sala ${escapeHtml(room?.code ?? '')}.` : 'Tus datos ya están guardados.'}
+        Cuando el anfitrión inicie la ceremonia, esta pantalla la reproducirá sincronizada automáticamente.
       </p>
-      <div class="pill pill-accent">${count} ${count === 1 ? 'jugador listo' : 'jugadores listos'} en sala</div>
+      <div class="pill pill-ok">${readyCount} ${readyCount === 1 ? 'jugador listo' : 'jugadores listos'} en sala</div>
       ${
-        me
+        me && room?.phase === 'lobby'
           ? `<button type="button" class="btn btn-sm" style="margin-top:8px;" data-action="edit-my-guest">
-               ${ICON_EDIT} Modificar mis datos
+               ${ICON_EDIT} Editar y reenviar mi puntuación
              </button>`
           : ''
       }
@@ -1186,357 +1384,320 @@ function renderGuestWait(): string {
   `;
 }
 
-function renderRevealStage(): string {
+function renderCeremonyScreen(): string {
   if (!room || !gameData) return '';
-  const allEntries = getRoomPlayersList(room);
-  const finalRanked = scoreAndRankPlayers(gameData, allEntries);
-  const byId = new Map<string, PlayerScoredResult>();
-  for (const r of finalRanked) byId.set(r.entry.id, r);
-
-  const revealOrder =
-    room.revealOrder.length === allEntries.length
-      ? room.revealOrder
-      : computeBaseRevealOrder(gameData, allEntries);
-
-  const revealedSet = new Set<string>();
-  if (room.phase === 'revealing') {
-    for (let i = 0; i < room.revealStep && i < revealOrder.length; i++) {
-      revealedSet.add(revealOrder[i]);
-    }
-  } else if (room.phase === 'podium') {
-    for (const id of revealOrder) revealedSet.add(id);
-  }
-
-  const currentRevealId =
-    room.phase === 'revealing' && room.revealStep > 0
-      ? revealOrder[room.revealStep - 1]
-      : null;
-  const currentReveal = currentRevealId ? byId.get(currentRevealId) ?? null : null;
-
-  // Ordenar tabla en directo:
-  // - En 'base_ranking': de menor a mayor según baseScore (orden de revelación)
-  // - En 'revealing' y 'podium': de mayor a menor según puntuación visible actual
-  const displayScoreOf = (r: PlayerScoredResult) =>
-    revealedSet.has(r.entry.id) ? r.evaluation.totalScore : r.baseScore;
-
-  const liveRows = [...finalRanked];
-  if (room.phase === 'base_ranking') {
-    liveRows.sort((a, b) => a.baseScore - b.baseScore || a.entry.name.localeCompare(b.entry.name, 'es'));
-  } else if (room.phase === 'revealing') {
-    liveRows.sort((a, b) => {
-      const sa = displayScoreOf(a);
-      const sb = displayScoreOf(b);
-      if (sb !== sa) return sb - sa;
-      return a.rank - b.rank;
-    });
-  } // en 'podium' ya viene en orden final exacto con desempates
-
-  const maxVisibleScore = Math.max(10, ...liveRows.map((r) => displayScoreOf(r)));
+  const ready = getReadyPlayers(room);
+  const ranked = scoreAndRankPlayers(gameData, ready);
   const isHost = role === 'host';
-  const totalPlayers = revealOrder.length;
-  const maxPodiumSteps = totalPlayers >= 3 ? 3 : 2;
 
-  let nextButtonLabel = '';
-  if (room.phase === 'base_ranking') {
-    nextButtonLabel = 'Revelar primer Sueño Secreto';
-  } else if (room.phase === 'revealing') {
-    nextButtonLabel =
-      room.revealStep < totalPlayers
-        ? `Revelar siguiente (${room.revealStep}/${totalPlayers})`
-        : 'Pasar al podio final';
-  } else if (room.phase === 'podium' && room.podiumStep < maxPodiumSteps) {
-    const nextPlace = maxPodiumSteps - room.podiumStep;
-    nextButtonLabel =
-      nextPlace === 1 ? 'Revelar 1.er puesto (Ganador)' : `Revelar ${nextPlace}.º puesto`;
-  }
+  // Paso 1: Ranking base sin Sueños Secretos (ordenado de 1.º a N.º provisional por baseScore)
+  if (ceremonyStage === 'base') {
+    const byBase = [...ranked].sort(
+      (a, b) =>
+        b.baseScore - a.baseScore ||
+        b.evaluation.hitosCount - a.evaluation.hitosCount ||
+        a.entry.name.localeCompare(b.entry.name, 'es'),
+    );
 
-  const awards = room.phase === 'podium' && room.podiumStep >= maxPodiumSteps
-    ? computeFinalAwards(finalRanked)
-    : [];
+    return `
+      <div class="ceremony-stage">
+        <div class="ceremony-head">
+          <div class="pill pill-accent">Paso 1 · Clasificación provisional</div>
+          <h2 class="ceremony-title">Ranking base (sin Sueños Secretos)</h2>
+          <p class="ceremony-sub">Recursos + Hitos − Penalización de Salud Física antes de revelar los Sueños</p>
+        </div>
 
-  return `
-    <div class="reveal-controls">
-      <div>
-        <div class="pill pill-accent">
+        <div class="ceremony-body">
+          ${connectionWarning ? `<div class="notice notice-danger" style="width:100%;max-width:560px;">${escapeHtml(connectionWarning)}</div>` : ''}
+          <div class="base-rank-list">
+            ${byBase
+              .map((r, idx) => {
+                const isShown = idx < baseVisibleCount;
+                return `
+                  <div class="base-rank-row ${isShown ? 'visible' : ''}">
+                    <div class="base-rank-left">
+                      <span class="rank-pos ${idx === 0 ? 'pos-1' : ''}">${idx + 1}.º</span>
+                      <span class="base-rank-name">${escapeHtml(r.entry.name)}</span>
+                    </div>
+                    <span class="base-rank-score">${r.baseScore}</span>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="ceremony-footer">
           ${
-            room.phase === 'base_ranking'
-              ? 'Fase 1: Clasificación base (sin Sueños Secretos)'
-              : room.phase === 'revealing'
-                ? `Fase 2: Revelando Sueños Secretos (${room.revealStep} de ${totalPlayers})`
-                : 'Fase 3: Podio final'
+            isHost
+              ? `<button type="button" class="btn btn-primary" data-action="continue-ceremony">
+                   Continuar ${ICON_ARROW_RIGHT}
+                 </button>`
+              : `<span class="pill">Esperando a que el anfitrión pulse Continuar...</span>`
           }
+          <button type="button" class="link-skip" data-action="skip-ceremony">Saltar animaciones</button>
         </div>
       </div>
-      ${
-        isHost && nextButtonLabel
-          ? `<button type="button" class="btn btn-primary" data-action="advance-reveal">
-               ${escapeHtml(nextButtonLabel)} ${ICON_ARROW_RIGHT}
-             </button>`
-          : !isHost && nextButtonLabel
-            ? `<span class="pill">El anfitrión controla el avance</span>`
-            : ''
-      }
-    </div>
+    `;
+  }
 
-    ${
-      room.phase === 'revealing' && currentReveal
-        ? renderSpotlight(currentReveal)
-        : ''
-    }
+  // Paso 2: Calculando resultados (avatares orbitando en círculos + mensajes con humor)
+  if (ceremonyStage === 'calculating') {
+    const msg = CALCULATING_MESSAGES[calcMessageIndex % CALCULATING_MESSAGES.length];
+    return `
+      <div class="ceremony-stage">
+        <div class="ceremony-head">
+          <div class="pill pill-accent">Paso 2 · Calculando resultados</div>
+          <h2 class="ceremony-title">Haciendo recuento final</h2>
+        </div>
 
-    ${
-      room.phase === 'podium'
-        ? renderPodiumSection(finalRanked, room.podiumStep, maxPodiumSteps, awards, isHost)
-        : ''
-    }
+        <div class="ceremony-body">
+          <div class="orbit-stage">
+            <div class="orbit-ring"></div>
+            ${ranked
+              .map((r, idx) => {
+                const angle = Math.round((360 / ranked.length) * idx);
+                return `
+                  <div class="orbit-avatar-wrap" style="--start-angle:${angle}deg; --orbit-radius:92px;">
+                    ${renderAvatarCircle(r)}
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+          <div class="orbit-center-msg">${escapeHtml(msg)}</div>
+        </div>
 
-    <div class="panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
-        <h2 class="panel-title" style="margin:0;">
-          ${room.phase === 'base_ranking' ? 'Clasificación base (del último al primero)' : 'Clasificación en directo'}
-        </h2>
-        <span class="pill">${totalPlayers} jugadores</span>
+        <div class="ceremony-footer">
+          <button type="button" class="link-skip" data-action="skip-ceremony">Saltar animaciones</button>
+        </div>
       </div>
+    `;
+  }
 
-      <div class="ranking-list">
-        ${liveRows
-          .map((r, idx) => {
-            const isRevealed = revealedSet.has(r.entry.id);
-            const scoreNow = displayScoreOf(r);
-            const pct = Math.max(8, Math.round((scoreNow / maxVisibleScore) * 100));
-            const posNum = room!.phase === 'podium' ? r.rank : room!.phase === 'base_ranking' ? liveRows.length - idx : idx + 1;
-            const thumb = r.entry.characterId
-              ? `<img class="avatar-thumb" src="${getCardArtUrl(r.entry.characterId)}" alt="${escapeHtml(r.characterName ?? '')}" />`
-              : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`;
+  // Paso 3: Fuera del podio (4.º, 5.º, 6.º) — solo con 4+ jugadores
+  if (ceremonyStage === 'out_of_podium') {
+    const outside = ranked.slice(3);
+    return `
+      <div class="ceremony-stage">
+        <div class="ceremony-head">
+          <div class="pill pill-accent">Paso 3 · Fuera del podio</div>
+          <h2 class="ceremony-title">Se quedan a las puertas</h2>
+          <p class="ceremony-sub">Así terminan los puestos fuera del podio tras aplicar los Sueños Secretos</p>
+        </div>
 
-            return `
-              <div class="rank-row ${currentRevealId === r.entry.id ? 'active-reveal' : ''}" data-player-id="${escapeHtml(r.entry.id)}">
-                <div class="rank-row-top">
-                  <div class="rank-row-id">
-                    <span class="rank-pos ${posNum === 1 && room!.phase !== 'base_ranking' ? 'pos-1' : ''}">${posNum}</span>
-                    ${thumb}
+        <div class="ceremony-body">
+          <div class="out-podium-list">
+            ${outside
+              .map(
+                (r, i) => `
+                <div class="out-podium-card" style="animation-delay:${i * 70}ms;">
+                  <div class="player-row-left">
+                    <span class="rank-pos">${r.rank}.º</span>
+                    ${
+                      getPortraitUrl(r)
+                        ? `<img class="avatar-thumb" src="${getPortraitUrl(r)!}" alt="${escapeHtml(r.entry.name)}" />`
+                        : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`
+                    }
                     <div class="player-row-meta">
                       <div class="player-row-name">${escapeHtml(r.entry.name)}</div>
                       <div class="player-row-sub">
-                        ${
-                          isRevealed
-                            ? `<span class="pill pill-accent">${escapeHtml(r.dreamName)}</span>
-                               ${
-                                 r.evaluation.objectiveMet
-                                   ? `<span class="pill pill-ok">Objetivo +${r.evaluation.objectiveBonusPoints}</span>`
-                                   : `<span class="pill">Sin objetivo</span>`
-                               }`
-                            : `<span>${ICON_LOCK} Sueño Secreto boca abajo</span>`
-                        }
+                        ${r.characterName ? `<span>${escapeHtml(r.characterName)}</span>` : ''}
+                        <span class="pill pill-accent">${escapeHtml(r.dreamName)}</span>
                       </div>
                     </div>
                   </div>
-                  <div class="rank-score-wrap">
-                    <span class="rank-score-val">${scoreNow}</span>
-                    ${
-                      isRevealed
-                        ? `<button type="button" class="btn btn-sm btn-ghost" data-open-breakdown="${escapeHtml(r.entry.id)}">
-                             ${ICON_INFO} Desglose
-                           </button>`
-                        : ''
-                    }
-                  </div>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width:${pct}%;"></div>
-                </div>
-                <div class="rank-row-foot">
-                  <span>Hitos: ${r.evaluation.hitosCount} · Salud Física: ${r.finalResources.SF} · Recursos normales: ${r.finalResources.D + r.finalResources.TL + r.finalResources.SM}</span>
-                  ${
-                    room!.phase === 'podium' && r.tieBreakReason
-                      ? `<span class="pill pill-warn">${escapeHtml(r.tieBreakReason)}</span>`
-                      : isRevealed
-                        ? `<span>Base ${r.baseScore} -> Final ${r.evaluation.totalScore} (${r.dreamDeltaTotal >= 0 ? `+${r.dreamDeltaTotal}` : r.dreamDeltaTotal})</span>`
-                        : `<span>Base sin Sueño Secreto</span>`
-                  }
-                </div>
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    </div>
-  `;
-}
-
-function renderSpotlight(r: PlayerScoredResult): string {
-  const objText = r.evaluation.objectiveMet
-    ? `Objetivo cumplido (+${r.evaluation.objectiveBonusPoints} puntos)`
-    : 'Objetivo no cumplido (0 puntos)';
-  return `
-    <div class="spotlight-wrap">
-      <div class="flip-scene">
-        <div class="flip-card">
-          <div class="flip-face flip-back">
-            <div class="flip-back-mark">PL</div>
-            <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;">Sueño Secreto</div>
-          </div>
-          <div class="flip-face flip-front">
-            <img class="flip-front-art" src="${getCardArtUrl(r.entry.dreamId)}" alt="${escapeHtml(r.dreamName)}" />
-            <div class="flip-front-caption">
-              <div class="flip-front-name">${escapeHtml(r.dreamName)}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="spotlight-details">
-        <div class="spotlight-player">
-          ${
-            r.entry.characterId
-              ? `<img class="avatar-thumb" src="${getCardArtUrl(r.entry.characterId)}" alt="${escapeHtml(r.characterName ?? '')}" />`
-              : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`
-          }
-          <div>
-            <div style="font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.1;">${escapeHtml(r.entry.name)}</div>
-            <div style="font-size:13px;color:var(--text-muted);">${r.characterName ? escapeHtml(r.characterName) : 'Jugador'} · Sueño: <strong>${escapeHtml(r.dreamName)}</strong></div>
-          </div>
-        </div>
-
-        <div class="spotlight-score-row">
-          <span class="spotlight-score-num" data-animate-score="1">${r.evaluation.totalScore}</span>
-          <span style="font-weight:800;font-size:15px;color:var(--text-muted);">puntos</span>
-          <span class="spotlight-delta">(Base ${r.baseScore} ${r.dreamDeltaTotal >= 0 ? `+ ${r.dreamDeltaTotal}` : `- ${Math.abs(r.dreamDeltaTotal)}`})</span>
-        </div>
-
-        <div class="spotlight-facts">
-          <span class="pill pill-accent">Multiplicador: +${formatNumberEs(r.multiplierDeltaExact)} puntos</span>
-          <span class="pill ${r.evaluation.objectiveMet ? 'pill-ok' : ''}">${escapeHtml(objText)}</span>
-          ${
-            r.evaluation.sfPenaltyFinal > 0
-              ? `<span class="pill pill-warn">Penalización Salud Física: -${r.evaluation.sfPenaltyFinal}</span>`
-              : ''
-          }
-        </div>
-
-        <div>
-          <button type="button" class="btn btn-sm btn-ghost" data-open-breakdown="${escapeHtml(r.entry.id)}">
-            ${ICON_INFO} Ver desglose exacto
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function renderPodiumSection(
-  ranked: PlayerScoredResult[],
-  podiumStep: number,
-  maxSteps: number,
-  awards: ReturnType<typeof computeFinalAwards>,
-  isHost: boolean,
-): string {
-  const top1 = ranked[0];
-  const top2 = ranked[1];
-  const top3 = ranked[2];
-  const isTwo = ranked.length < 3;
-
-  // Orden de revelación: 3.º (step >= 1), 2.º (step >= 2), 1.º (step >= 3)
-  // En 2 jugadores: 2.º (step >= 1), 1.º (step >= 2)
-  const show3 = !isTwo && podiumStep >= 1;
-  const show2 = isTwo ? podiumStep >= 1 : podiumStep >= 2;
-  const show1 = podiumStep >= maxSteps;
-
-  const winners = ranked.filter((r) => r.isWinner);
-  const sharedWin = winners.length > 1;
-
-  const renderCol = (r: PlayerScoredResult | undefined, place: 1 | 2 | 3, shown: boolean) => {
-    if (!r) return '';
-    const artUrl = r.entry.characterId ? getCardArtUrl(r.entry.characterId) : getCardArtUrl(r.entry.dreamId);
-    return `
-      <div class="podium-col place-${place} ${shown ? 'shown' : ''}">
-        <div class="podium-card">
-          <img class="podium-art" src="${artUrl}" alt="${escapeHtml(r.entry.name)}" />
-          <div class="podium-name">${escapeHtml(r.entry.name)}</div>
-          <div class="podium-dream">${escapeHtml(r.dreamName)}</div>
-          <div class="podium-pts">${r.evaluation.totalScore}</div>
-        </div>
-        <div class="podium-pedestal">${place}.º</div>
-      </div>
-    `;
-  };
-
-  return `
-    <div class="panel">
-      <div style="text-align:center;">
-        <h2 class="panel-title" style="margin:0;">
-          ${
-            show1
-              ? sharedWin
-                ? `Victoria compartida: ${winners.map((w) => escapeHtml(w.entry.name)).join(' y ')}`
-                : `Victoria para ${escapeHtml(top1.entry.name)}`
-              : 'Podio final'
-          }
-        </h2>
-        ${
-          show1 && top1.tieBreakReason
-            ? `<div style="margin-top:8px;"><span class="pill pill-warn">${escapeHtml(top1.tieBreakReason)}</span></div>`
-            : ''
-        }
-      </div>
-
-      <div class="podium-stage ${isTwo ? 'two-players' : ''}">
-        ${renderCol(top2, 2, show2)}
-        ${renderCol(top1, 1, show1)}
-        ${isTwo ? '' : renderCol(top3, 3, show3)}
-      </div>
-
-      ${
-        show1 && awards.length > 0
-          ? `
-        <div style="margin-top:16px;">
-          <div style="font-weight:800;font-size:13px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">
-            Menciones de la partida
-          </div>
-          <div class="awards-grid">
-            ${awards
-              .map(
-                (a) => `
-                <div class="award-card">
-                  <div class="award-title">${escapeHtml(a.title)}</div>
-                  <div class="award-player">${escapeHtml(a.playerName)}</div>
-                  <div class="award-detail">${escapeHtml(a.detail)}</div>
+                  <div class="base-rank-score">${r.evaluation.totalScore}</div>
                 </div>
               `,
               )
               .join('')}
           </div>
         </div>
-      `
-          : ''
-      }
 
-      ${
-        show1
-          ? `
-        <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px;">
-          <button type="button" class="btn btn-primary" data-action="copy-summary">
-            ${ICON_COPY} Copiar resumen
-          </button>
+        <div class="ceremony-footer">
+          <button type="button" class="link-skip" data-action="skip-ceremony">Saltar animaciones</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // Pasos 4 y 5: Podio (3.º puesto -> Duelo final tragaperras -> Resultado final)
+  const isTwo = ranked.length < 3;
+  const first = ranked[0];
+  const second = ranked[1];
+  const third = ranked[2];
+  const finalistsTwo = [first, second];
+  const finalistsThree = ranked.slice(0, Math.min(3, ranked.length));
+
+  const show3 = !isTwo && ceremonyStage !== 'podium_3_orbit';
+  const showDuelScores =
+    ceremonyStage === 'duel_scores' || ceremonyStage === 'duel_spin' || ceremonyStage === 'done';
+  const isSpinning = ceremonyStage === 'duel_spin';
+  const isDone = ceremonyStage === 'done';
+
+  const winners = ranked.filter((r) => r.isWinner);
+  const sharedWin = winners.length > 1;
+
+  let headPill = 'Podio final';
+  let headTitle = 'Perfect Life';
+  let noteLine = '';
+
+  if (ceremonyStage === 'podium_3_orbit') {
+    headPill = 'Paso 4 · Tercer puesto';
+    headTitle = '¿Quién sube al tercer escalón?';
+  } else if (ceremonyStage === 'podium_3_reveal') {
+    headPill = 'Paso 4 · Tercer puesto';
+    headTitle = `3.º puesto: ${third.entry.name}`;
+    noteLine = `Enhorabuena, ${third.entry.name}: bronce merecido con ${third.dreamName}.`;
+  } else if (ceremonyStage === 'duel_scores') {
+    headPill = 'Paso 5 · Duelo final';
+    headTitle = 'Dos finalistas, dos puntuaciones';
+    noteLine = 'Preparando el desenlace entre el 1.º y el 2.º puesto...';
+  } else if (ceremonyStage === 'duel_spin') {
+    headPill = 'Paso 5 · Duelo final';
+    headTitle = '¿Quién se lleva la vida perfecta?';
+  } else if (isDone) {
+    headPill = 'Resultado final';
+    headTitle = sharedWin
+      ? `Victoria compartida: ${winners.map((w) => w.entry.name).join(' y ')}`
+      : `Victoria para ${first.entry.name}`;
+    if (first.tieBreakReason) {
+      noteLine = first.tieBreakReason;
+    } else if (first.evaluation.objectiveMet) {
+      noteLine = `Cumplió ${first.dreamName} (+${first.evaluation.objectiveBonusPoints} puntos).`;
+    }
+  }
+
+  const renderSlotMedia = (target: PlayerScoredResult) => {
+    const url = getPortraitUrl(target);
+    if (url) return `<img src="${url}" alt="${escapeHtml(target.entry.name)}" />`;
+    return `<span class="slot-placeholder">${escapeHtml(target.entry.name.slice(0, 1).toUpperCase())}</span>`;
+  };
+
+  const renderDuelCol = (place: 1 | 2, actual: PlayerScoredResult, slotIdx: number) => {
+    const shownTarget = isDone ? actual : finalistsTwo[slotIdx % 2];
+    const hidden = !showDuelScores;
+    return `
+      <div class="cpod-col place-${place} ${hidden ? 'hidden-slot' : ''}">
+        <div class="cpod-card ${isDone ? 'revealed' : ''}">
           ${
-            isHost
-              ? `<button type="button" class="btn" data-action="new-game-keep">Nueva partida (misma sala)</button>`
+            hidden
+              ? `<div class="slot-window"><span class="slot-placeholder">?</span></div>
+                 <div class="cpod-name">Finalista</div>`
+              : `
+                <div class="slot-window ${isSpinning ? 'spinning' : ''}">
+                  ${
+                    ceremonyStage === 'duel_scores'
+                      ? `<span class="slot-placeholder">?</span>`
+                      : renderSlotMedia(shownTarget)
+                  }
+                </div>
+                <div class="cpod-score">${actual.evaluation.totalScore}</div>
+                <div class="cpod-name">${isDone ? escapeHtml(actual.entry.name) : isSpinning ? escapeHtml(shownTarget.entry.name) : '???'}</div>
+                <div class="cpod-dream">${isDone ? escapeHtml(actual.dreamName) : 'Sueño Secreto'}</div>
+              `
+          }
+        </div>
+        <div class="cpod-pedestal">${place === 1 ? '1.º' : '2.º'}</div>
+      </div>
+    `;
+  };
+
+  const renderThirdCol = () => {
+    if (isTwo || !third) return '';
+    return `
+      <div class="cpod-col place-3 ${show3 ? '' : 'hidden-slot'}">
+        <div class="cpod-card ${show3 ? 'revealed' : ''}">
+          ${
+            show3
+              ? `
+                <div class="slot-window">${renderSlotMedia(third)}</div>
+                <div class="cpod-score">${third.evaluation.totalScore}</div>
+                <div class="cpod-name">${escapeHtml(third.entry.name)}</div>
+                <div class="cpod-dream">${escapeHtml(third.dreamName)}</div>
+              `
+              : `<div class="slot-window"><span class="slot-placeholder">?</span></div>
+                 <div class="cpod-name">3.º puesto</div>`
+          }
+        </div>
+        <div class="cpod-pedestal">3.º</div>
+      </div>
+    `;
+  };
+
+  return `
+    <div class="ceremony-stage">
+      <div class="ceremony-head">
+        <div class="pill pill-accent">${escapeHtml(headPill)}</div>
+        <h2 class="ceremony-title">${escapeHtml(headTitle)}</h2>
+      </div>
+
+      <div class="ceremony-body">
+        <div class="ceremony-podium-wrap">
+          ${
+            ceremonyStage === 'podium_3_orbit'
+              ? `
+            <div class="podium-orbit-overlay">
+              <div class="orbit-stage" style="width:220px;height:220px;">
+                <div class="orbit-ring"></div>
+                ${finalistsThree
+                  .map((r, idx) => {
+                    const angle = Math.round((360 / finalistsThree.length) * idx);
+                    return `
+                      <div class="orbit-avatar-wrap" style="--start-angle:${angle}deg; --orbit-radius:74px;">
+                        ${renderAvatarCircle(r)}
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `
               : ''
           }
-          <button type="button" class="btn btn-ghost" data-action="new-game-home">Volver al inicio</button>
+
+          <div class="ceremony-podium ${isTwo ? 'two-players' : ''}">
+            ${renderDuelCol(2, second, slotIndex2)}
+            ${renderDuelCol(1, first, slotIndex1)}
+            ${renderThirdCol()}
+          </div>
+
+          <div class="ceremony-banner-note">${escapeHtml(noteLine)}</div>
         </div>
-      `
-          : ''
-      }
+      </div>
+
+      <div class="ceremony-footer">
+        ${
+          isDone
+            ? `
+          <div class="ceremony-footer-row">
+            <button type="button" class="btn btn-sm btn-primary" data-action="open-breakdown-all">
+              ${ICON_INFO} Ver desglose completo
+            </button>
+            <button type="button" class="btn btn-sm" data-action="replay-ceremony">
+              ${ICON_REPEAT} Repetir ceremonia
+            </button>
+            <button type="button" class="btn btn-sm" data-action="copy-summary">
+              ${ICON_COPY} Copiar resumen
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="new-game-choose">
+              Nueva partida
+            </button>
+          </div>
+        `
+            : `<button type="button" class="link-skip" data-action="skip-ceremony">Saltar animaciones</button>`
+        }
+      </div>
     </div>
   `;
 }
 
 function renderBreakdownModal(): string {
   if (!breakdownModalPlayerId || !room || !gameData) return '';
-  const allEntries = getRoomPlayersList(room);
-  const ranked = scoreAndRankPlayers(gameData, allEntries);
-  const r = ranked.find((x) => x.entry.id === breakdownModalPlayerId);
+  const ready = getReadyPlayers(room);
+  const ranked = scoreAndRankPlayers(gameData, ready);
+  const r = ranked.find((x) => x.entry.id === breakdownModalPlayerId) ?? ranked[0];
   if (!r) return '';
 
   const ev = r.evaluation;
@@ -1547,19 +1708,37 @@ function renderBreakdownModal(): string {
           .join(', ')
       : null;
 
-  const eqNote = ev.lowestNormalKey
-    ? ` (${resourceFullName(ev.lowestNormalKey)} x3)`
-    : '';
+  const eqNote = ev.lowestNormalKey ? ` (${resourceFullName(ev.lowestNormalKey)} x3)` : '';
 
   return `
     <div class="modal-backdrop" data-close-modal="1">
-      <div class="modal-box" role="dialog" aria-modal="true" aria-label="Desglose de puntuación">
+      <div class="modal-box" role="dialog" aria-modal="true" aria-label="Desglose completo de puntuación">
         <div class="modal-head">
           <div>
-            <h3 class="panel-title" style="margin:0;">${escapeHtml(r.entry.name)}</h3>
-            <div style="font-size:13px;color:var(--text-muted);">${escapeHtml(r.dreamName)}</div>
+            <h3 class="panel-title" style="margin:0;">Desglose completo</h3>
+            <div style="font-size:12.5px;color:var(--text-muted);">Selecciona cualquier jugador para ver su cálculo exacto</div>
           </div>
           <button type="button" class="icon-btn" data-close-modal="1" aria-label="Cerrar">${ICON_CLOSE}</button>
+        </div>
+
+        <div class="modal-tabs">
+          ${ranked
+            .map(
+              (p) => `
+              <button type="button" class="modal-tab-btn ${p.entry.id === r.entry.id ? 'active' : ''}" data-select-breakdown="${escapeHtml(p.entry.id)}">
+                ${p.rank}.º ${escapeHtml(p.entry.name)} (${p.evaluation.totalScore})
+              </button>
+            `,
+            )
+            .join('')}
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <div>
+            <strong>${escapeHtml(r.entry.name)}</strong>
+            <div style="font-size:12.5px;color:var(--text-muted);">${r.characterName ? `${escapeHtml(r.characterName)} · ` : ''}${escapeHtml(r.dreamName)}</div>
+          </div>
+          ${r.tieBreakReason ? `<span class="pill pill-warn">${escapeHtml(r.tieBreakReason)}</span>` : ''}
         </div>
 
         ${
@@ -1639,10 +1818,12 @@ function render(): void {
   else if (view === 'form') bodyHtml = renderForm();
   else if (view === 'spoiler') bodyHtml = renderSpoilerScreen();
   else if (view === 'guest_wait') bodyHtml = renderGuestWait();
-  else if (view === 'reveal') bodyHtml = renderRevealStage();
+  else if (view === 'reveal') bodyHtml = renderCeremonyScreen();
+
+  const isCeremony = view === 'reveal';
 
   root.innerHTML = `
-    <div class="score-shell">
+    <div class="score-shell ${isCeremony ? 'ceremony-mode' : ''}">
       ${renderHeader()}
       <main class="score-main">
         ${bodyHtml}
@@ -1669,6 +1850,7 @@ function bindEvents(root: HTMLElement): void {
   root.querySelector('[data-action="go-home"]')?.addEventListener('click', () => {
     if (view === 'home') return;
     if (room && view !== 'lobby' && role === 'host') {
+      clearCeremonyTimers();
       view = 'lobby';
       render();
       return;
@@ -1708,7 +1890,7 @@ function bindEvents(root: HTMLElement): void {
     void handleNewGame(false);
   });
   root.querySelector('[data-action="start-reveal"]')?.addEventListener('click', () => {
-    void handleStartReveal();
+    void handleStartCeremony();
   });
   root.querySelectorAll<HTMLElement>('[data-action="edit-player"]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1814,9 +1996,10 @@ function bindEvents(root: HTMLElement): void {
     });
   });
 
-  root.querySelectorAll<HTMLElement>('[data-select-pact]').forEach((btn) => {
+  root.querySelectorAll<HTMLElement>('[data-toggle-pact]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      formDraft.pactStatus = btn.dataset.selectPact as PactStatus;
+      const opt = btn.dataset.togglePact as 'none' | 'lvl1' | 'lvl2';
+      togglePactOption(opt);
       render();
     });
   });
@@ -1843,13 +2026,27 @@ function bindEvents(root: HTMLElement): void {
     }
   });
 
-  // Reveal & Podium
-  root.querySelector('[data-action="advance-reveal"]')?.addEventListener('click', () => {
-    void handleAdvanceReveal();
+  // Ceremony
+  root.querySelector('[data-action="continue-ceremony"]')?.addEventListener('click', () => {
+    void handleContinueFromBase();
   });
-  root.querySelectorAll<HTMLElement>('[data-open-breakdown]').forEach((btn) => {
+  root.querySelector('[data-action="skip-ceremony"]')?.addEventListener('click', () => {
+    void handleSkipCeremony();
+  });
+  root.querySelector('[data-action="replay-ceremony"]')?.addEventListener('click', () => {
+    void handleReplayCeremony();
+  });
+  root.querySelector('[data-action="open-breakdown-all"]')?.addEventListener('click', () => {
+    if (!room || !gameData) return;
+    const ranked = scoreAndRankPlayers(gameData, getReadyPlayers(room));
+    if (ranked[0]) {
+      breakdownModalPlayerId = ranked[0].entry.id;
+      render();
+    }
+  });
+  root.querySelectorAll<HTMLElement>('[data-select-breakdown]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      breakdownModalPlayerId = btn.dataset.openBreakdown ?? null;
+      breakdownModalPlayerId = btn.dataset.selectBreakdown ?? null;
       render();
     });
   });
@@ -1863,16 +2060,13 @@ function bindEvents(root: HTMLElement): void {
   });
   root.querySelector('[data-action="copy-summary"]')?.addEventListener('click', () => {
     if (!room || !gameData) return;
-    const ranked = scoreAndRankPlayers(gameData, getRoomPlayersList(room));
+    const ranked = scoreAndRankPlayers(gameData, getReadyPlayers(room));
     const awards = computeFinalAwards(ranked);
     const text = formatSummaryText(ranked, awards);
     void navigator.clipboard?.writeText(text).then(() => showToast('Resumen copiado al portapapeles'));
   });
-  root.querySelector('[data-action="new-game-keep"]')?.addEventListener('click', () => {
-    void handleNewGame(true);
-  });
-  root.querySelector('[data-action="new-game-home"]')?.addEventListener('click', () => {
-    void handleNewGame(false);
+  root.querySelector('[data-action="new-game-choose"]')?.addEventListener('click', () => {
+    void handleNewGame(role === 'host');
   });
 }
 
@@ -1897,8 +2091,7 @@ async function bootstrap(): Promise<void> {
   gameData = (await dataRes.json()) as GameData;
   cardTexts = (await textsRes.json()) as CardTextsData;
 
-  // Precargar en segundo plano las 12 ilustraciones de Sueños Secretos
-  preloadSecretDreamArt(gameData);
+  preloadArtAssets(gameData);
 
   // Comprobar si llega con ?sala=XXXX desde QR
   const params = new URLSearchParams(window.location.search);
@@ -1920,8 +2113,12 @@ async function bootstrap(): Promise<void> {
       sessionMode = 'local';
       role = 'host';
       room = stored.localRoom;
-      view = room.phase === 'lobby' ? 'lobby' : 'reveal';
-      render();
+      if (room.phase === 'lobby') {
+        view = 'lobby';
+        render();
+      } else {
+        syncCeremonyStateFromRoom(room);
+      }
       return;
     }
     if (stored.mode === 'online' && stored.roomCode && store.isOnlineAvailable()) {
@@ -1932,19 +2129,22 @@ async function bootstrap(): Promise<void> {
           role = stored.role;
           myPlayerId = stored.myPlayerId;
           room = fetched;
+          startOnlineSubscription(fetched.code);
           if (fetched.phase !== 'lobby') {
-            view = 'reveal';
+            syncCeremonyStateFromRoom(fetched);
           } else if (role === 'guest') {
-            view = myPlayerId && fetched.players[myPlayerId] ? 'guest_wait' : 'form';
+            const me = myPlayerId ? fetched.players[myPlayerId] : undefined;
+            view = me && me.status !== 'joining' ? 'guest_wait' : 'form';
+            render();
           } else {
             view = 'lobby';
+            render();
           }
-          startOnlineSubscription(fetched.code);
-          render();
           return;
         }
       } catch {
-        // Si la sala expiró o no hay red, volver al inicio limpio
+        statusError =
+          'No se pudo reconectar con tu sala anterior en Firebase. Puedes volver a entrar con el código o crear una sala nueva.';
       }
     }
   }
