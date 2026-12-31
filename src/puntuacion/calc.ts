@@ -23,22 +23,24 @@ export const MAX_HITOS = 4;
 export const MAX_PENSION_MOVES = 2;
 
 export function applyValidatedPensionMoves(
-  base: Resources,
-  moves: PensionMove[],
+  base: Resources | undefined,
+  moves: PensionMove[] | undefined,
   hasPlanPensiones: boolean,
 ): { finalResources: Resources; validMoves: PensionMove[] } {
+  const safeBase = base ?? { D: 0, TL: 0, SM: 0, SF: 8 };
   const cur: Resources = {
-    D: Math.max(0, Math.floor(base.D)),
-    TL: Math.max(0, Math.floor(base.TL)),
-    SM: Math.max(0, Math.floor(base.SM)),
-    SF: Math.max(0, Math.min(10, Math.floor(base.SF))),
+    D: Math.max(0, Math.floor(Number(safeBase.D) || 0)),
+    TL: Math.max(0, Math.floor(Number(safeBase.TL) || 0)),
+    SM: Math.max(0, Math.floor(Number(safeBase.SM) || 0)),
+    SF: Math.max(0, Math.min(10, Math.floor(Number(safeBase.SF) || 0))),
   };
-  if (!hasPlanPensiones || !moves.length) {
+  const safeMoves = Array.isArray(moves) ? moves : [];
+  if (!hasPlanPensiones || !safeMoves.length) {
     return { finalResources: cur, validMoves: [] };
   }
   const validMoves: PensionMove[] = [];
-  for (const m of moves.slice(0, MAX_PENSION_MOVES)) {
-    if (m.from === m.to) continue;
+  for (const m of safeMoves.slice(0, MAX_PENSION_MOVES)) {
+    if (!m || m.from === m.to) continue;
     if (cur[m.from] > 0) {
       cur[m.from] -= 1;
       cur[m.to] += 1;
@@ -49,7 +51,7 @@ export function applyValidatedPensionMoves(
 }
 
 export function buildSyntheticPacts(entry: PlayerEntryInput, numericPlayerId: number): PactInstance[] {
-  if (entry.pactStatus === 'none') return [];
+  if (!entry || entry.pactStatus === 'none') return [];
   const pacts: PactInstance[] = [];
   if (entry.pactStatus === 'lvl1' || entry.pactStatus === 'both') {
     pacts.push({
@@ -91,7 +93,8 @@ export function scoreSingleEntry(
     : undefined;
   const fallbackChar = character ?? data.characters[0];
 
-  const uniqueHitoIds = Array.from(new Set(entry.hitoIds)).slice(0, MAX_HITOS);
+  const rawHitos = Array.isArray(entry.hitoIds) ? entry.hitoIds : [];
+  const uniqueHitoIds = Array.from(new Set(rawHitos)).slice(0, MAX_HITOS);
   const hitos = uniqueHitoIds
     .map((id) => data.hitos.find((h) => h.id === id))
     .filter((h): h is NonNullable<typeof h> => Boolean(h));
@@ -99,7 +102,7 @@ export function scoreSingleEntry(
   const hasPension = hitos.some((h) => h.passive.code === 'endgame_reallocate_normal');
   const { finalResources } = applyValidatedPensionMoves(
     entry.resources,
-    entry.pensionMoves,
+    Array.isArray(entry.pensionMoves) ? entry.pensionMoves : [],
     hasPension,
   );
 
@@ -133,7 +136,6 @@ export function scoreSingleEntry(
 
   const pacts = buildSyntheticPacts(entry, numericPlayerId);
 
-  // Minimal GameState carrying the exact v1.3.3 config for evaluatePlayerScore
   const syntheticState = {
     data,
     players: [syntheticPlayer],
@@ -142,13 +144,10 @@ export function scoreSingleEntry(
 
   const evaluation = evaluatePlayerScore(syntheticState, syntheticPlayer, finalResources, pacts);
 
-  // Puntuación base visible antes de revelar el Sueño Secreto:
-  // D + TL + SM + SF + puntos base de Hitos - penalización de Salud Física
   const baseResourceSum =
     finalResources.D + finalResources.TL + finalResources.SM + finalResources.SF;
   const baseScore = baseResourceSum + evaluation.hitosBasePoints - evaluation.sfPenaltyFinal;
 
-  // Aporte exacto del multiplicador del Sueño (recursos extra + hitos extra + bonus Hogar)
   const multiplierDeltaExact =
     Math.round(
       (evaluation.resourceRawWeightedSum -
@@ -176,6 +175,8 @@ export function scoreSingleEntry(
 
 function toBreakdownForTieBreak(res: PlayerScoredResult, idx: number): PlayerScoreBreakdown {
   const ev = res.evaluation;
+  const safeMoves = Array.isArray(res.entry.pensionMoves) ? res.entry.pensionMoves : [];
+  const safeHitos = Array.isArray(res.entry.hitoIds) ? res.entry.hitoIds : [];
   return {
     playerId: idx,
     playerLabel: res.entry.name,
@@ -185,7 +186,7 @@ function toBreakdownForTieBreak(res: PlayerScoredResult, idx: number): PlayerSco
     dreamName: res.dreamName,
     resourcesBeforeEndAging: res.finalResources,
     endAgingSaved: false,
-    pensionMoves: res.entry.pensionMoves.map((m) => `${m.from}->${m.to}`),
+    pensionMoves: safeMoves.map((m) => `${m.from}->${m.to}`),
     finalResources: res.finalResources,
     sfThreshold: ev.sfThreshold,
     sfPenaltyRaw: ev.sfPenaltyRaw,
@@ -205,7 +206,7 @@ function toBreakdownForTieBreak(res: PlayerScoredResult, idx: number): PlayerSco
     activePactsCount: ev.activePactsCount,
     sharedPactsCount: ev.sharedPactsCount,
     maxSharedPactLevel: ev.maxSharedPactLevel,
-    hitoIds: res.entry.hitoIds,
+    hitoIds: safeHitos,
     rank: 0,
     isWinner: false,
   };

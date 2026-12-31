@@ -1676,6 +1676,60 @@ button {
   color: var(--accent);
 }
 
+/* Prevención de auto-zoom en iOS Safari (todos los input/select >= 16px) */
+input,
+select,
+.text-input,
+.code-input,
+.stepper-input,
+.select-field {
+  font-size: max(16px, 1rem);
+}
+
+/* Ajuste compacto para 6 jugadores con nombres largos en 100dvh sin recortar controles */
+.ceremony-stage {
+  gap: clamp(6px, 1.2dvh, 10px);
+}
+
+.base-rank-list {
+  gap: clamp(4px, 0.9dvh, 9px);
+}
+
+.base-rank-row {
+  padding: clamp(6px, 1.1dvh, 11px) 12px;
+}
+
+.out-podium-list {
+  gap: clamp(6px, 1.1dvh, 10px);
+}
+
+.out-podium-card {
+  padding: clamp(8px, 1.2dvh, 12px) 12px;
+}
+
+.cpod-card {
+  min-height: clamp(118px, 21dvh, 178px);
+  padding: clamp(6px, 1.2dvh, 11px) 6px;
+}
+
+.cpod-col.place-1 .cpod-pedestal {
+  height: clamp(44px, 9.5dvh, 84px);
+}
+
+.cpod-col.place-2 .cpod-pedestal {
+  height: clamp(34px, 7dvh, 60px);
+}
+
+.cpod-col.place-3 .cpod-pedestal {
+  height: clamp(26px, 5.2dvh, 44px);
+}
+
+.ceremony-banner-note {
+  max-width: 100%;
+  padding: 0 6px;
+  line-height: 1.25;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flip-card,
   .bar-fill,

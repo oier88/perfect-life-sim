@@ -18,14 +18,19 @@ import {
   scoreAndRankPlayers,
 } from './calc';
 import {
+  clearRoomSession,
   createEmptyRoom,
+  generateCeremonyRunId,
   generatePlayerId,
   generateUnambiguousCode,
-  loadStoredSession,
+  loadActiveSession,
+  loadRoomSession,
   normalizeRoomCode,
   RoomStore,
   saveStoredSession,
+  toSafeArray,
 } from './roomStore';
+import { shouldStartOrTransitionCeremony } from './ceremonySync';
 import { sound } from './sound';
 import {
   ICON_ARROW_RIGHT,
@@ -114,8 +119,12 @@ let baseVisibleCount = 0;
 let calcMessageIndex = 0;
 let slotIndex2 = 0;
 let slotIndex1 = 1;
-let ceremonyTimers: number[] = [];
-let activeCeremonyRunKey = '';
+let ceremonyTimeouts: number[] = [];
+let ceremonyIntervals: number[] = [];
+let ceremonyRafs: number[] = [];
+let activeCeremonySyncKey = '';
+let ceremonyAutoStartedAt = 0;
+let ceremonyAutoTotalMs = 0;
 
 function createBlankDraft(origin: 'local' | 'remote'): FormDraft {
   return {
@@ -151,15 +160,32 @@ function prefersReducedMotion(): boolean {
 }
 
 function clearCeremonyTimers(): void {
-  for (const t of ceremonyTimers) {
-    window.clearTimeout(t);
-  }
-  ceremonyTimers = [];
+  for (const t of ceremonyTimeouts) window.clearTimeout(t);
+  for (const iv of ceremonyIntervals) window.clearInterval(iv);
+  for (const raf of ceremonyRafs) window.cancelAnimationFrame(raf);
+  ceremonyTimeouts = [];
+  ceremonyIntervals = [];
+  ceremonyRafs = [];
 }
 
 function scheduleCeremony(fn: () => void, ms: number): void {
   const id = window.setTimeout(fn, ms);
-  ceremonyTimers.push(id);
+  ceremonyTimeouts.push(id);
+}
+
+function syncUrlRoomCode(code: string | null): void {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (code) {
+      url.searchParams.set('sala', normalizeRoomCode(code));
+    } else {
+      url.searchParams.delete('sala');
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // ignore
+  }
 }
 
 function showToast(message: string): void {
@@ -204,8 +230,10 @@ function preloadArtAssets(data: GameData): void {
 }
 
 function getAllLobbyPlayers(r: RoomDocument | null): PlayerEntryInput[] {
-  if (!r) return [];
-  return Object.values(r.players).sort((a, b) => a.submittedAt - b.submittedAt);
+  if (!r || !r.players || typeof r.players !== 'object') return [];
+  return Object.values(r.players)
+    .filter((p): p is PlayerEntryInput => Boolean(p && typeof p === 'object'))
+    .sort((a, b) => (a.submittedAt || 0) - (b.submittedAt || 0));
 }
 
 function getReadyPlayers(r: RoomDocument | null): PlayerEntryInput[] {
@@ -286,6 +314,8 @@ function renderAvatarCircle(r: PlayerScoredResult, sizeClass = 'orbit-avatar'): 
 function startStep1BaseRanking(playersCount: number): void {
   clearCeremonyTimers();
   ceremonyStage = 'base';
+  ceremonyAutoStartedAt = 0;
+  ceremonyAutoTotalMs = 0;
   if (prefersReducedMotion()) {
     baseVisibleCount = playersCount;
     render();
@@ -304,24 +334,31 @@ function startStep1BaseRanking(playersCount: number): void {
 
 function fireWinnerConfetti(): void {
   if (prefersReducedMotion()) return;
-  void confetti({
-    particleCount: 80,
-    spread: 68,
-    origin: { y: 0.6 },
-    colors: ['#d49a3a', '#34d399', '#60a5fa', '#a855f7', '#eef2f7'],
-    disableForReducedMotion: true,
-  });
+  try {
+    void confetti({
+      particleCount: 80,
+      spread: 68,
+      origin: { y: 0.6 },
+      colors: ['#d49a3a', '#34d399', '#60a5fa', '#a855f7', '#eef2f7'],
+      disableForReducedMotion: true,
+    });
+  } catch {
+    // ignore
+  }
 }
 
 function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
   clearCeremonyTimers();
   const n = ranked.length;
 
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion() || n < 2) {
     ceremonyStage = 'done';
     render();
     return;
   }
+
+  ceremonyAutoStartedAt = Date.now();
+  ceremonyAutoTotalMs = 2800 + (n >= 4 ? 2500 : 0) + (n >= 3 ? 1800 + 2500 : 0) + 950 + 3500;
 
   // Paso 2: Calculando resultados (~2,8 s)
   ceremonyStage = 'calculating';
@@ -340,7 +377,6 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
 
   const runPaso4And5 = () => {
     if (n >= 3) {
-      // Paso 4: Podio de 3 + órbitas de los 3 finalistas (~1,8 s) -> Revela 3.º (~2,5 s)
       ceremonyStage = 'podium_3_orbit';
       render();
 
@@ -354,13 +390,11 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
         }, 2500);
       }, 1800);
     } else {
-      // Con 2 jugadores se salta el Paso 4 y se pasa directo al Paso 5 (podio de 2)
       runPaso5Duel();
     }
   };
 
   const runPaso5Duel = () => {
-    // Paso 5.1: Mostrar únicamente las dos puntuaciones finales en 2.º y 1.º
     ceremonyStage = 'duel_scores';
     slotIndex2 = 0;
     slotIndex1 = 1;
@@ -368,7 +402,6 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
     render();
 
     scheduleCeremony(() => {
-      // Paso 5.2: Efecto tragaperras con curva ease-out (~3,5 s)
       ceremonyStage = 'duel_spin';
       render();
 
@@ -378,7 +411,6 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
       let sumW = 0;
       for (let i = 0; i < totalSteps; i++) {
         const t = i / (totalSteps - 1);
-        // Curva ease-out pronunciada: rápido al inicio, cada vez más lento al final
         const w = 0.25 + Math.pow(t, 2.35) * 3.4;
         weights.push(w);
         sumW += w;
@@ -397,7 +429,6 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
             sound.playSlotClick(progress);
             render();
           } else {
-            // Paso 5.3: Detenerse simultáneamente en el 2.º y 1.º reales
             ceremonyStage = 'done';
             sound.playPodium(1);
             fireWinnerConfetti();
@@ -410,7 +441,6 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
 
   scheduleCeremony(() => {
     if (n >= 4) {
-      // Paso 3: Fuera del podio (4.º, 5.º, 6.º) todos a la vez (~2,5 s)
       ceremonyStage = 'out_of_podium';
       sound.playFlip();
       render();
@@ -427,19 +457,28 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
 function syncCeremonyStateFromRoom(updated: RoomDocument): void {
   if (!gameData) return;
   const ready = getReadyPlayers(updated);
+
+  const { shouldTransition, nextSyncKey } = shouldStartOrTransitionCeremony(
+    activeCeremonySyncKey,
+    updated,
+  );
+
   if (updated.phase === 'lobby') {
-    clearCeremonyTimers();
-    activeCeremonyRunKey = '';
+    if (shouldTransition) {
+      clearCeremonyTimers();
+      activeCeremonySyncKey = '';
+    }
     return;
   }
 
   view = 'reveal';
-  const runKey = `${updated.phase}:${updated.revealStep}:${updated.podiumStep}`;
-  if (runKey === activeCeremonyRunKey) {
-    render();
+
+  // Si llega un snapshot idéntico de polling/SSE con el mismo ceremonyRunId y fase,
+  // NO re-renderizar ni reiniciar timers ni tragaperras.
+  if (!shouldTransition) {
     return;
   }
-  activeCeremonyRunKey = runKey;
+  activeCeremonySyncKey = nextSyncKey;
 
   if (updated.phase === 'base_ranking') {
     startStep1BaseRanking(ready.length);
@@ -450,6 +489,38 @@ function syncCeremonyStateFromRoom(updated: RoomDocument): void {
     clearCeremonyTimers();
     ceremonyStage = 'done';
     render();
+  }
+}
+
+function handleVisibilityResume(): void {
+  if (document.visibilityState !== 'visible') return;
+  if (!room || !gameData) return;
+
+  // Si el móvil volvió tras bloquearse durante la ceremonia automática y ya pasó el tiempo,
+  // cerrar limpiamente al paso final sin quedarse colgado.
+  if (view === 'reveal' && ceremonyStage !== 'done' && ceremonyStage !== 'base') {
+    if (ceremonyAutoStartedAt > 0 && Date.now() - ceremonyAutoStartedAt >= ceremonyAutoTotalMs) {
+      clearCeremonyTimers();
+      ceremonyStage = 'done';
+      render();
+      return;
+    }
+  }
+
+  if (sessionMode === 'online') {
+    void store
+      .fetchOnlineRoom(room.code)
+      .then((fresh) => {
+        if (!fresh) return;
+        room = fresh;
+        persistSession();
+        if (fresh.phase !== 'lobby') {
+          syncCeremonyStateFromRoom(fresh);
+        } else if (view === 'lobby' || view === 'guest_wait') {
+          render();
+        }
+      })
+      .catch(() => {});
   }
 }
 
@@ -474,15 +545,20 @@ function startOnlineSubscription(code: string): void {
 
       if (role === 'guest' && view === 'reveal') {
         clearCeremonyTimers();
-        activeCeremonyRunKey = '';
+        activeCeremonySyncKey = '';
         const me = myPlayerId ? updated.players[myPlayerId] : undefined;
         view = me && me.status !== 'joining' ? 'guest_wait' : 'form';
       }
-      render();
+      // Si el usuario está rellenando el formulario, no interrumpir su escritura con re-renders
+      if (view !== 'form') {
+        render();
+      }
     },
     (err) => {
       connectionWarning = `Problema de conexión con Firebase (${err.message}). Reintentando automáticamente...`;
-      render();
+      if (view !== 'form') {
+        render();
+      }
     },
   );
 }
@@ -499,12 +575,16 @@ async function handleCreateOnlineRoom(): Promise<void> {
   statusBusy = true;
   render();
   try {
+    clearCeremonyTimers();
+    activeCeremonySyncKey = '';
+    clearRoomSession();
     const created = await store.createOnlineRoom();
     sessionMode = 'online';
     role = 'host';
     room = created;
     myPlayerId = undefined;
     view = 'lobby';
+    syncUrlRoomCode(created.code);
     persistSession();
     startOnlineSubscription(created.code);
   } catch (err) {
@@ -524,7 +604,8 @@ function handleStartLocalMode(): void {
     unsubscribeOnline = null;
   }
   clearCeremonyTimers();
-  activeCeremonyRunKey = '';
+  activeCeremonySyncKey = '';
+  clearRoomSession();
   sessionMode = 'local';
   role = 'host';
   room = createEmptyRoom(generateUnambiguousCode(4));
@@ -532,6 +613,7 @@ function handleStartLocalMode(): void {
   statusError = null;
   connectionWarning = null;
   view = 'lobby';
+  syncUrlRoomCode(null);
   persistSession();
   render();
 }
@@ -558,10 +640,30 @@ async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
       statusError = `No existe ninguna sala activa con el código ${code}.`;
       return;
     }
+
+    // Recuperar sesión aislada de esta sala concreta (si el usuario recargó con F5)
+    const roomSession = loadRoomSession(code);
+    const recoveredRole = roomSession?.mode === 'online' ? roomSession.role : 'guest';
+    const recoveredPlayerId = roomSession?.mode === 'online' ? roomSession.myPlayerId : undefined;
+
     sessionMode = 'online';
-    role = 'guest';
+    role = recoveredRole;
     room = found;
-    myPlayerId = myPlayerId && found.players[myPlayerId] ? myPlayerId : generatePlayerId();
+    syncUrlRoomCode(found.code);
+
+    if (role === 'host') {
+      myPlayerId = undefined;
+      persistSession();
+      startOnlineSubscription(found.code);
+      if (found.phase !== 'lobby') {
+        syncCeremonyStateFromRoom(found);
+      } else {
+        view = 'lobby';
+      }
+      return;
+    }
+
+    myPlayerId = recoveredPlayerId ?? generatePlayerId();
 
     if (found.phase !== 'lobby') {
       persistSession();
@@ -574,7 +676,6 @@ async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
     if (existingMe && existingMe.status !== 'joining') {
       view = 'guest_wait';
     } else {
-      // Registrar presencia en el lobby para que el anfitrión vea que este móvil se ha unido
       const stub: PlayerEntryInput = existingMe ?? {
         id: myPlayerId,
         name: 'Jugador conectándose...',
@@ -591,7 +692,6 @@ async function handleJoinOnlineRoom(rawCode: string): Promise<void> {
         await store.upsertPlayerOnline(found.code, stub);
         found.players[myPlayerId] = stub;
       } catch {
-        // Si falla la presencia inicial, avisar pero permitir rellenar el formulario
         connectionWarning = 'Conectado a la sala con señal inestable. Asegúrate de guardar tu ficha.';
       }
       formDraft = createBlankDraft('remote');
@@ -626,11 +726,11 @@ function openFormForEdit(player: PlayerEntryInput): void {
     deviceOrigin: player.deviceOrigin,
     name: player.status === 'joining' ? '' : player.name,
     characterId: player.characterId ?? '',
-    resources: { ...player.resources },
-    hitoIds: [...player.hitoIds],
-    pensionMoves: player.pensionMoves.map((m) => ({ ...m })),
-    pactStatus: player.pactStatus,
-    dreamId: player.dreamId,
+    resources: { ...(player.resources ?? { D: 0, TL: 0, SM: 0, SF: 8 }) },
+    hitoIds: toSafeArray<string>(player.hitoIds),
+    pensionMoves: toSafeArray<PensionMove>(player.pensionMoves).map((m) => ({ ...m })),
+    pactStatus: player.pactStatus ?? 'none',
+    dreamId: player.dreamId ?? '',
     pensionFrom: 'D',
     pensionTo: 'TL',
   };
@@ -750,6 +850,7 @@ async function syncRoomPatch(patch: Partial<RoomDocument>): Promise<boolean> {
     try {
       await store.updateRoomPhaseOnline(room.code, {
         phase: nextRoom.phase,
+        ceremonyRunId: nextRoom.ceremonyRunId,
         revealStep: nextRoom.revealStep,
         podiumStep: nextRoom.podiumStep,
         revealOrder: nextRoom.revealOrder,
@@ -775,8 +876,10 @@ async function handleStartCeremony(): Promise<void> {
   const ready = getReadyPlayers(room);
   if (ready.length < 2) return;
   const order = computeBaseRevealOrder(gameData, ready);
+  const runId = generateCeremonyRunId();
   const ok = await syncRoomPatch({
     phase: 'base_ranking',
+    ceremonyRunId: runId,
     revealStep: (room.revealStep || 0) + 1,
     podiumStep: 0,
     revealOrder: order,
@@ -790,6 +893,7 @@ async function handleContinueFromBase(): Promise<void> {
   if (!room || !gameData) return;
   const ok = await syncRoomPatch({
     phase: 'revealing',
+    ceremonyRunId: room.ceremonyRunId || generateCeremonyRunId(),
     revealStep: (room.revealStep || 0) + 1,
     podiumStep: 0,
   });
@@ -803,6 +907,7 @@ async function handleSkipCeremony(): Promise<void> {
   if (role === 'host') {
     const ok = await syncRoomPatch({
       phase: 'podium',
+      ceremonyRunId: room.ceremonyRunId || generateCeremonyRunId(),
       podiumStep: 1,
     });
     if (ok && room) {
@@ -827,7 +932,7 @@ async function handleReplayCeremony(): Promise<void> {
 
 async function handleNewGame(keepRoom: boolean): Promise<void> {
   clearCeremonyTimers();
-  activeCeremonyRunKey = '';
+  activeCeremonySyncKey = '';
   breakdownModalPlayerId = null;
   connectionWarning = null;
   statusError = null;
@@ -835,6 +940,7 @@ async function handleNewGame(keepRoom: boolean): Promise<void> {
     view = 'lobby';
     await syncRoomPatch({
       phase: 'lobby',
+      ceremonyRunId: '',
       revealStep: 0,
       podiumStep: 0,
       revealOrder: [],
@@ -847,10 +953,15 @@ async function handleNewGame(keepRoom: boolean): Promise<void> {
     unsubscribeOnline();
     unsubscribeOnline = null;
   }
+  if (room) {
+    clearRoomSession(room.code);
+  } else {
+    clearRoomSession();
+  }
   room = null;
   myPlayerId = undefined;
   view = 'home';
-  persistSession();
+  syncUrlRoomCode(null);
   render();
 }
 
@@ -1003,6 +1114,14 @@ function renderLobby(): string {
             : `<span class="pill pill-ok">Mesa completa</span>`
         }
       </div>
+
+      ${
+        allPlayers.length > readyPlayers.length
+          ? `<div class="notice notice-warn" style="margin:12px 0 0;">
+               ${allPlayers.length - readyPlayers.length} ${allPlayers.length - readyPlayers.length === 1 ? 'jugador conectado sigue escribiendo su ficha' : 'jugadores conectados siguen escribiendo su ficha'}. Puedes esperar o eliminar duplicados con el icono de papelera.
+             </div>`
+          : ''
+      }
 
       <div class="player-list">
         ${
@@ -1701,9 +1820,10 @@ function renderBreakdownModal(): string {
   if (!r) return '';
 
   const ev = r.evaluation;
+  const safeMoves = toSafeArray<PensionMove>(r.entry.pensionMoves);
   const pensionNote =
-    r.entry.pensionMoves.length > 0
-      ? r.entry.pensionMoves
+    safeMoves.length > 0
+      ? safeMoves
           .map((m) => `${resourceFullName(m.from)} -> ${resourceFullName(m.to)}`)
           .join(', ')
       : null;
@@ -2093,21 +2213,29 @@ async function bootstrap(): Promise<void> {
 
   preloadArtAssets(gameData);
 
-  // Comprobar si llega con ?sala=XXXX desde QR
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityResume);
+  }
+
+  // Comprobar si llega con ?sala=XXXX desde QR o recarga F5
   const params = new URLSearchParams(window.location.search);
   const urlSala = params.get('sala');
   if (urlSala) {
     joinCodeInput = normalizeRoomCode(urlSala);
-    const stored = loadStoredSession();
-    if (stored && stored.mode === 'online' && stored.roomCode === joinCodeInput) {
-      myPlayerId = stored.myPlayerId;
+    const activePrev = loadActiveSession();
+    if (activePrev && activePrev.roomCode !== joinCodeInput) {
+      clearRoomSession();
+    }
+    const storedForRoom = loadRoomSession(joinCodeInput);
+    if (storedForRoom && storedForRoom.mode === 'online') {
+      myPlayerId = storedForRoom.myPlayerId;
     }
     await handleJoinOnlineRoom(joinCodeInput);
     return;
   }
 
-  // Recuperar sesión previa de localStorage si existía
-  const stored = loadStoredSession();
+  // Recuperar sesión activa previa de localStorage si existía
+  const stored = loadActiveSession();
   if (stored) {
     if (stored.mode === 'local' && stored.localRoom) {
       sessionMode = 'local';
@@ -2129,6 +2257,7 @@ async function bootstrap(): Promise<void> {
           role = stored.role;
           myPlayerId = stored.myPlayerId;
           room = fetched;
+          syncUrlRoomCode(fetched.code);
           startOnlineSubscription(fetched.code);
           if (fetched.phase !== 'lobby') {
             syncCeremonyStateFromRoom(fetched);

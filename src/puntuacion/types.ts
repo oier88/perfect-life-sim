@@ -50,6 +50,8 @@ export interface RoomDocument {
   createdAt: number;
   updatedAt: number;
   phase: RoomPhase;
+  /** Unique ID per ceremony run so identical polling/SSE snapshots never restart animations */
+  ceremonyRunId: string;
   /** Number of players revealed so far or ceremony replay token */
   revealStep: number;
   /** Podium step (0 during auto-ceremony, >= 1 when ceremony completed / skipped) */

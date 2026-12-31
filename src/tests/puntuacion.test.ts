@@ -8,7 +8,8 @@ import {
   scoreAndRankPlayers,
   scoreSingleEntry,
 } from '../puntuacion/calc';
-import { generateUnambiguousCode } from '../puntuacion/roomStore';
+import { generateUnambiguousCode, normalizePlayer, normalizeRoom, toSafeArray } from '../puntuacion/roomStore';
+import { shouldStartOrTransitionCeremony } from '../puntuacion/ceremonySync';
 import type { PlayerEntryInput } from '../puntuacion/types';
 
 const data = loadRealGameData();
@@ -372,5 +373,136 @@ describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
       const code = generateUnambiguousCode(4);
       expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
     }
+  });
+
+  it('normaliza salas de Firebase con arrays eliminados (hitoIds/pensionMoves undefined, objetos numéricos, players vacío) y pactStatus both', () => {
+    expect(toSafeArray(undefined)).toEqual([]);
+    expect(toSafeArray(null)).toEqual([]);
+    expect(toSafeArray({ 0: 'piso_propiedad', 1: 'perro_adoptado' })).toEqual([
+      'piso_propiedad',
+      'perro_adoptado',
+    ]);
+
+    // Simular payload real de Firebase donde todos los arrays vacíos fueron eliminados
+    const rawFirebaseRoom = {
+      code: 'ABCD',
+      createdAt: 1700000000000,
+      phase: 'base_ranking',
+      ceremonyRunId: 'cer_abc',
+      players: {
+        p1: {
+          id: 'p1',
+          name: 'Ana',
+          resources: { D: 4, TL: 3, SM: 3, SF: 8 },
+          // hitoIds y pensionMoves AUSENTES (eliminados por Firebase)
+          pactStatus: 'both',
+          dreamId: 'vida_en_pareja',
+          submittedAt: 100,
+          deviceOrigin: 'remote',
+        },
+        p2: {
+          id: 'p2',
+          name: 'Luis',
+          resources: { D: 5, TL: 2, SM: 2, SF: 9 },
+          // Firebase devolvió hitoIds como objeto con claves numéricas
+          hitoIds: { 0: 'piso_propiedad', 1: 'teletrabajo' },
+          pactStatus: 'none',
+          dreamId: 'rentista',
+          submittedAt: 200,
+          deviceOrigin: 'remote',
+        },
+      },
+    };
+
+    const norm = normalizeRoom('ABCD', rawFirebaseRoom);
+    expect(norm).not.toBeNull();
+    expect(norm!.revealOrder).toEqual([]);
+    expect(norm!.players.p1.hitoIds).toEqual([]);
+    expect(norm!.players.p1.pensionMoves).toEqual([]);
+    expect(norm!.players.p1.pactStatus).toBe('both');
+    expect(norm!.players.p2.hitoIds).toEqual(['piso_propiedad', 'teletrabajo']);
+    expect(norm!.players.p2.pensionMoves).toEqual([]);
+
+    // Puntuar directamente sin lanzar "Cannot read properties of undefined (reading 'map')"
+    const ranked = scoreAndRankPlayers(data, Object.values(norm!.players));
+    expect(ranked).toHaveLength(2);
+    const ana = ranked.find((r) => r.entry.id === 'p1')!;
+    expect(ana.evaluation.maxActivePactLevel).toBe(2);
+    expect(ana.evaluation.objectiveBonusPoints).toBe(7);
+
+    // Sala con players vacío/ausente
+    const emptyRoom = normalizeRoom('WXYZ', { createdAt: 1700000000000 });
+    expect(emptyRoom).not.toBeNull();
+    expect(emptyRoom!.players).toEqual({});
+    expect(normalizePlayer('x', null)).toBeNull();
+  });
+
+  it('evita reiniciar la ceremonia cuando llegan snapshots idénticos de polling/SSE con el mismo ceremonyRunId y fase', () => {
+    const snapBase = {
+      phase: 'base_ranking' as const,
+      ceremonyRunId: 'cer_run_1',
+      revealStep: 1,
+      podiumStep: 0,
+    };
+    // Transición lobby -> base_ranking: SÍ arranca
+    const t1 = shouldStartOrTransitionCeremony('', snapBase);
+    expect(t1.shouldTransition).toBe(true);
+
+    // Snapshot idéntico de polling 2.5s después: NO debe reiniciar
+    const t2 = shouldStartOrTransitionCeremony(t1.nextSyncKey, { ...snapBase });
+    expect(t2.shouldTransition).toBe(false);
+
+    // Anfitrión pulsa Continuar -> phase: 'revealing' con mismo ceremonyRunId: SÍ transiciona
+    const snapRev = { ...snapBase, phase: 'revealing' as const, revealStep: 2 };
+    const t3 = shouldStartOrTransitionCeremony(t1.nextSyncKey, snapRev);
+    expect(t3.shouldTransition).toBe(true);
+
+    // Polling idéntico durante la tragaperras: NO reinicia
+    const t4 = shouldStartOrTransitionCeremony(t3.nextSyncKey, { ...snapRev });
+    expect(t4.shouldTransition).toBe(false);
+
+    // Repetir ceremonia genera nuevo ceremonyRunId -> SÍ reinicia
+    const snapReplay = { ...snapBase, ceremonyRunId: 'cer_run_2', revealStep: 3 };
+    const t5 = shouldStartOrTransitionCeremony(t3.nextSyncKey, snapReplay);
+    expect(t5.shouldTransition).toBe(true);
+  });
+
+  it('calcula correctamente ceremonias de 2, 3 y 6 jugadores y resetea Plan de pensiones al desmarcar el Hito', () => {
+    // 6 jugadores (cubre fuera del podio 4.º-6.º + podio 1.º-3.º)
+    const sixEntries: PlayerEntryInput[] = [
+      makeEntry({ id: 'p1', name: 'Jugador Uno Largo', dreamId: 'rentista', resources: { D: 8, TL: 2, SM: 2, SF: 9 }, hitoIds: ['piso_propiedad', 'coche_familiar', 'teletrabajo'] }),
+      makeEntry({ id: 'p2', name: 'Jugador Dos Largo', dreamId: 'eterna_juventud', resources: { D: 3, TL: 3, SM: 3, SF: 10 }, hitoIds: ['perro_adoptado', 'gimnasio_constante'] }),
+      makeEntry({ id: 'p3', name: 'Jugador Tres', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 6, SF: 8 }, hitoIds: ['terapia_semanal'] }),
+      makeEntry({ id: 'p4', name: 'Jugador Cuatro', dreamId: 'bohemio_feliz', resources: { D: 1, TL: 4, SM: 4, SF: 8 } }),
+      makeEntry({ id: 'p5', name: 'Jugador Cinco', dreamId: 'nomada_digital', resources: { D: 3, TL: 3, SM: 1, SF: 7 } }),
+      makeEntry({ id: 'p6', name: 'Jugador Seis', dreamId: 'coleccionista', resources: { D: 1, TL: 1, SM: 1, SF: 6 } }),
+    ];
+    const ranked6 = scoreAndRankPlayers(data, sixEntries);
+    expect(ranked6).toHaveLength(6);
+    expect(ranked6.slice(0, 3)).toHaveLength(3);
+    expect(ranked6.slice(3)).toHaveLength(3); // 4.º, 5.º y 6.º fuera del podio
+    expect(ranked6[0].rank).toBe(1);
+    expect(ranked6[5].rank).toBe(6);
+
+    // 3 jugadores (sin paso fuera del podio)
+    const ranked3 = scoreAndRankPlayers(data, sixEntries.slice(0, 3));
+    expect(ranked3).toHaveLength(3);
+    expect(ranked3.slice(3)).toHaveLength(0);
+
+    // 2 jugadores (sin paso fuera del podio ni 3.º puesto)
+    const ranked2 = scoreAndRankPlayers(data, sixEntries.slice(0, 2));
+    expect(ranked2).toHaveLength(2);
+
+    // Reset de Plan de pensiones privado al desmarcar el Hito (hasPlanPensiones = false)
+    const resetRes = applyValidatedPensionMoves(
+      { D: 5, TL: 2, SM: 2, SF: 8 },
+      [
+        { from: 'D', to: 'SM' },
+        { from: 'D', to: 'TL' },
+      ],
+      false,
+    );
+    expect(resetRes.validMoves).toEqual([]);
+    expect(resetRes.finalResources).toEqual({ D: 5, TL: 2, SM: 2, SF: 8 });
   });
 });
