@@ -286,6 +286,25 @@ export function scoreAndRankPlayers(
 }
 
 /**
+ * Devuelve los jugadores fuera del podio (a partir del índice 3) con su puesto visible garantizado >= 4.
+ * Respeta empates entre los puestos fuera del podio (ej. 4.º y 4.º), evitando que un empate
+ * con el 3.º etiquete como "3.º" a quien aparece en la pantalla de Fuera del podio.
+ */
+export function getOutOfPodiumEntries(
+  ranked: PlayerScoredResult[],
+): Array<{ result: PlayerScoredResult; displayRank: number }> {
+  const outside = ranked.slice(3);
+  return outside.map((res, offset) => {
+    const absPos = offset + 4;
+    const displayRank =
+      offset > 0 && isExactTie(outside[offset - 1], res)
+        ? Math.max(4, outside[offset - 1].rank)
+        : Math.max(4, res.rank === absPos ? res.rank : absPos);
+    return { result: res, displayRank };
+  });
+}
+
+/**
  * Orden de revelación: del último al primero según la clasificación base (sin Sueños Secretos).
  */
 export function computeBaseRevealOrder(

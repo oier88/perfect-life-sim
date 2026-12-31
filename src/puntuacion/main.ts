@@ -12,6 +12,7 @@ import {
   computeFinalAwards,
   formatNumberEs,
   formatSummaryText,
+  getOutOfPodiumEntries,
   MAX_HITOS,
   MAX_PENSION_MOVES,
   resourceFullName,
@@ -40,6 +41,8 @@ import {
   ICON_EDIT,
   ICON_INFO,
   ICON_LOCK,
+  ICON_MEDAL_BRONZE,
+  ICON_MEDAL_SILVER,
   ICON_MINUS,
   ICON_MOON,
   ICON_PLUS,
@@ -48,6 +51,7 @@ import {
   ICON_SUN,
   ICON_TRASH,
   ICON_TROPHY,
+  ICON_TROPHY_GOLD,
   ICON_USERS,
   ICON_VOLUME_OFF,
   ICON_VOLUME_ON,
@@ -116,9 +120,11 @@ let toastTimer: number | null = null;
 // Estado local de la animación de ceremonia en 5 pasos
 let ceremonyStage: CeremonySubStage = 'base';
 let baseVisibleCount = 0;
+let outVisibleCount = 0;
 let calcMessageIndex = 0;
 let slotIndex2 = 0;
 let slotIndex1 = 1;
+let slotTickCount = 0;
 let ceremonyTimeouts: number[] = [];
 let ceremonyIntervals: number[] = [];
 let ceremonyRafs: number[] = [];
@@ -171,6 +177,25 @@ function clearCeremonyTimers(): void {
 function scheduleCeremony(fn: () => void, ms: number): void {
   const id = window.setTimeout(fn, ms);
   ceremonyTimeouts.push(id);
+}
+
+function animateRollUpSelector(selector: string, targetValue: number, durationMs = 360): void {
+  if (prefersReducedMotion()) return;
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return;
+  const start = performance.now();
+  const fromVal = Math.max(0, Math.round(targetValue * 0.45));
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = String(Math.round(fromVal + (targetValue - fromVal) * eased));
+    if (t < 1) {
+      ceremonyRafs.push(window.requestAnimationFrame(step));
+    } else {
+      el.textContent = String(targetValue);
+    }
+  };
+  ceremonyRafs.push(window.requestAnimationFrame(step));
 }
 
 function syncUrlRoomCode(code: string | null): void {
@@ -309,7 +334,7 @@ function renderAvatarCircle(r: PlayerScoredResult, sizeClass = 'orbit-avatar'): 
   return `<div class="${sizeClass}">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</div>`;
 }
 
-// ---------- Ceremonia en 5 pasos (100dvh, sincronizada) ----------
+// ---------- Ceremonia en 5 pasos (100dvh, orden inverso y sincronizada) ----------
 
 function startStep1BaseRanking(playersCount: number): void {
   clearCeremonyTimers();
@@ -323,12 +348,29 @@ function startStep1BaseRanking(playersCount: number): void {
   }
   baseVisibleCount = 0;
   render();
-  for (let i = 1; i <= playersCount; i++) {
+
+  const ready = getReadyPlayers(room);
+  const byBase = gameData
+    ? scoreAndRankPlayers(gameData, ready).sort(
+        (a, b) =>
+          b.baseScore - a.baseScore ||
+          b.evaluation.hitosCount - a.evaluation.hitosCount ||
+          a.entry.name.localeCompare(b.entry.name, 'es'),
+      )
+    : [];
+
+  // Rellena de ABAJO ARRIBA (ultimo puesto -> primero)
+  for (let step = 1; step <= playersCount; step++) {
     scheduleCeremony(() => {
-      baseVisibleCount = i;
+      baseVisibleCount = step;
       sound.playTick();
       render();
-    }, i * 450);
+      const targetIdx = playersCount - step;
+      const entry = byBase[targetIdx];
+      if (entry) {
+        animateRollUpSelector(`[data-base-score-idx="${targetIdx}"]`, entry.baseScore, 340);
+      }
+    }, step * 480);
   }
 }
 
@@ -336,10 +378,10 @@ function fireWinnerConfetti(): void {
   if (prefersReducedMotion()) return;
   try {
     void confetti({
-      particleCount: 80,
-      spread: 68,
-      origin: { y: 0.6 },
-      colors: ['#d49a3a', '#34d399', '#60a5fa', '#a855f7', '#eef2f7'],
+      particleCount: 85,
+      spread: 70,
+      origin: { y: 0.58 },
+      colors: ['#e5a93c', '#fff0a8', '#34d399', '#60a5fa', '#cbd5e1'],
       disableForReducedMotion: true,
     });
   } catch {
@@ -357,8 +399,12 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
     return;
   }
 
+  const outCount = Math.max(0, n - 3);
+  const outStageMs = outCount > 0 ? outCount * 650 + 5500 : 0;
+  const paso4Ms = n >= 3 ? 4000 + 2500 : 0;
+  const paso5Ms = 1500 + 5000;
   ceremonyAutoStartedAt = Date.now();
-  ceremonyAutoTotalMs = 2800 + (n >= 4 ? 2500 : 0) + (n >= 3 ? 1800 + 2500 : 0) + 950 + 3500;
+  ceremonyAutoTotalMs = 2800 + outStageMs + paso4Ms + paso5Ms;
 
   // Paso 2: Calculando resultados (~2,8 s)
   ceremonyStage = 'calculating';
@@ -377,6 +423,7 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
 
   const runPaso4And5 = () => {
     if (n >= 3) {
+      // Paso 4: Podio expectante con orbitas durante 4 segundos completos (4000 ms)
       ceremonyStage = 'podium_3_orbit';
       render();
 
@@ -388,30 +435,35 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
         scheduleCeremony(() => {
           runPaso5Duel();
         }, 2500);
-      }, 1800);
+      }, 4000);
     } else {
       runPaso5Duel();
     }
   };
 
   const runPaso5Duel = () => {
+    // Paso 5.1: Mostrar unicamente las dos puntuaciones finales en 2.o y 1.o con roll-up (pausa ~1,5 s)
     ceremonyStage = 'duel_scores';
     slotIndex2 = 0;
     slotIndex1 = 1;
+    slotTickCount = 0;
     sound.playTick();
     render();
+    animateRollUpSelector('[data-duel-score="2"]', ranked[1].evaluation.totalScore, 520);
+    animateRollUpSelector('[data-duel-score="1"]', ranked[0].evaluation.totalScore, 520);
 
     scheduleCeremony(() => {
+      // Paso 5.2: Efecto tragaperras (~5,0 s) con desaceleracion ease-out muy marcada (ultimo 1,5 s muy lento)
       ceremonyStage = 'duel_spin';
       render();
 
-      const totalSteps = 22;
-      const totalDurationMs = 3500;
+      const totalSteps = 26;
+      const totalDurationMs = 5000;
       const weights: number[] = [];
       let sumW = 0;
       for (let i = 0; i < totalSteps; i++) {
         const t = i / (totalSteps - 1);
-        const w = 0.25 + Math.pow(t, 2.35) * 3.4;
+        const w = 0.2 + Math.pow(t, 2.85) * 5.2;
         weights.push(w);
         sumW += w;
       }
@@ -426,9 +478,11 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
           if (step < totalSteps - 1) {
             slotIndex2 = (slotIndex2 + 1) % 2;
             slotIndex1 = (slotIndex1 + 1) % 2;
+            slotTickCount += 1;
             sound.playSlotClick(progress);
             render();
           } else {
+            // Paso 5.3: Detenerse de golpe y revelar 2.o y 1.o a la vez
             ceremonyStage = 'done';
             sound.playPodium(1);
             fireWinnerConfetti();
@@ -436,18 +490,28 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
           }
         }, elapsed);
       }
-    }, 950);
+    }, 1500);
   };
 
   scheduleCeremony(() => {
-    if (n >= 4) {
+    if (outCount > 0) {
+      // Paso 3: Fuera del podio (6.o -> 5.o -> 4.o cada ~650 ms, luego pausa de ~5,5 s)
       ceremonyStage = 'out_of_podium';
-      sound.playFlip();
+      outVisibleCount = 0;
       render();
 
+      for (let step = 1; step <= outCount; step++) {
+        scheduleCeremony(() => {
+          outVisibleCount = step;
+          sound.playFlip();
+          render();
+        }, (step - 1) * 650 + 80);
+      }
+
+      const afterAllOutMs = (outCount - 1) * 650 + 80 + 5500;
       scheduleCeremony(() => {
         runPaso4And5();
-      }, 2500);
+      }, afterAllOutMs);
     } else {
       runPaso4And5();
     }
@@ -1509,7 +1573,7 @@ function renderCeremonyScreen(): string {
   const ranked = scoreAndRankPlayers(gameData, ready);
   const isHost = role === 'host';
 
-  // Paso 1: Ranking base sin Sueños Secretos (ordenado de 1.º a N.º provisional por baseScore)
+  // Paso 1: Ranking base sin Sueños Secretos (aparece de ABAJO ARRIBA: ultimo -> primero)
   if (ceremonyStage === 'base') {
     const byBase = [...ranked].sort(
       (a, b) =>
@@ -1517,6 +1581,7 @@ function renderCeremonyScreen(): string {
         b.evaluation.hitosCount - a.evaluation.hitosCount ||
         a.entry.name.localeCompare(b.entry.name, 'es'),
     );
+    const total = byBase.length;
 
     return `
       <div class="ceremony-stage">
@@ -1531,14 +1596,15 @@ function renderCeremonyScreen(): string {
           <div class="base-rank-list">
             ${byBase
               .map((r, idx) => {
-                const isShown = idx < baseVisibleCount;
+                // Ultimo (idx = total - 1) sale primero, hasta idx = 0 (1.o)
+                const isShown = idx >= total - baseVisibleCount;
                 return `
                   <div class="base-rank-row ${isShown ? 'visible' : ''}">
                     <div class="base-rank-left">
                       <span class="rank-pos ${idx === 0 ? 'pos-1' : ''}">${idx + 1}.º</span>
                       <span class="base-rank-name">${escapeHtml(r.entry.name)}</span>
                     </div>
-                    <span class="base-rank-score">${r.baseScore}</span>
+                    <span class="base-rank-score" data-base-score-idx="${idx}">${r.baseScore}</span>
                   </div>
                 `;
               })
@@ -1594,9 +1660,10 @@ function renderCeremonyScreen(): string {
     `;
   }
 
-  // Paso 3: Fuera del podio (4.º, 5.º, 6.º) — solo con 4+ jugadores
+  // Paso 3: Fuera del podio (4.o, 5.o, 6.o) — aparece de abajo arriba (6.o -> 5.o -> 4.o)
   if (ceremonyStage === 'out_of_podium') {
-    const outside = ranked.slice(3);
+    const outsideEntries = getOutOfPodiumEntries(ranked);
+    const totalOut = outsideEntries.length;
     return `
       <div class="ceremony-stage">
         <div class="ceremony-head">
@@ -1607,29 +1674,31 @@ function renderCeremonyScreen(): string {
 
         <div class="ceremony-body">
           <div class="out-podium-list">
-            ${outside
-              .map(
-                (r, i) => `
-                <div class="out-podium-card" style="animation-delay:${i * 70}ms;">
-                  <div class="player-row-left">
-                    <span class="rank-pos">${r.rank}.º</span>
-                    ${
-                      getPortraitUrl(r)
-                        ? `<img class="avatar-thumb" src="${getPortraitUrl(r)!}" alt="${escapeHtml(r.entry.name)}" />`
-                        : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`
-                    }
-                    <div class="player-row-meta">
-                      <div class="player-row-name">${escapeHtml(r.entry.name)}</div>
-                      <div class="player-row-sub">
-                        ${r.characterName ? `<span>${escapeHtml(r.characterName)}</span>` : ''}
-                        <span class="pill pill-accent">${escapeHtml(r.dreamName)}</span>
+            ${outsideEntries
+              .map(({ result: r, displayRank }, idx) => {
+                // Orden inverso: el ultimo (idx = totalOut - 1) sale primero hasta el 4.o (idx = 0)
+                const isShown = idx >= totalOut - outVisibleCount;
+                return `
+                  <div class="out-podium-card ${isShown ? 'visible' : ''}">
+                    <div class="player-row-left">
+                      <span class="rank-pos">${displayRank}.º</span>
+                      ${
+                        getPortraitUrl(r)
+                          ? `<img class="avatar-thumb" src="${getPortraitUrl(r)!}" alt="${escapeHtml(r.entry.name)}" />`
+                          : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`
+                      }
+                      <div class="player-row-meta">
+                        <div class="player-row-name">${escapeHtml(r.entry.name)}</div>
+                        <div class="player-row-sub">
+                          ${r.characterName ? `<span>${escapeHtml(r.characterName)}</span>` : ''}
+                          <span class="pill pill-accent">${escapeHtml(r.dreamName)}</span>
+                        </div>
                       </div>
                     </div>
+                    <div class="base-rank-score ${isShown ? 'score-pop' : ''}">${r.evaluation.totalScore}</div>
                   </div>
-                  <div class="base-rank-score">${r.evaluation.totalScore}</div>
-                </div>
-              `,
-              )
+                `;
+              })
               .join('')}
           </div>
         </div>
@@ -1641,7 +1710,7 @@ function renderCeremonyScreen(): string {
     `;
   }
 
-  // Pasos 4 y 5: Podio (3.º puesto -> Duelo final tragaperras -> Resultado final)
+  // Pasos 4 y 5: Podio de gala 3D (3.o puesto -> Duelo final tragaperras -> Resultado final)
   const isTwo = ranked.length < 3;
   const first = ranked[0];
   const second = ranked[1];
@@ -1657,6 +1726,8 @@ function renderCeremonyScreen(): string {
 
   const winners = ranked.filter((r) => r.isWinner);
   const sharedWin = winners.length > 1;
+  const margin = first && second ? first.evaluation.totalScore - second.evaluation.totalScore : 0;
+  const byMinimalMargin = isDone && !sharedWin && !first.tieBreakReason && margin >= 1 && margin <= 2;
 
   let headPill = 'Podio final';
   let headTitle = 'Perfect Life';
@@ -1697,6 +1768,17 @@ function renderCeremonyScreen(): string {
   const renderDuelCol = (place: 1 | 2, actual: PlayerScoredResult, slotIdx: number) => {
     const shownTarget = isDone ? actual : finalistsTwo[slotIdx % 2];
     const hidden = !showDuelScores;
+    const pulseClass = isSpinning && slotTickCount > 0 ? 'tick-pulse' : '';
+    const awardHeader =
+      isDone && place === 1
+        ? `<div class="cpod-award-badge">
+             <span class="trophy-shimmer">${ICON_TROPHY_GOLD}</span>
+             <span class="champion-pill">${sharedWin ? 'CAMPEONES' : 'CAMPEÓN'}</span>
+           </div>`
+        : isDone && place === 2
+          ? `<div class="cpod-award-badge">${ICON_MEDAL_SILVER}</div>`
+          : '';
+
     return `
       <div class="cpod-col place-${place} ${hidden ? 'hidden-slot' : ''}">
         <div class="cpod-card ${isDone ? 'revealed' : ''}">
@@ -1705,20 +1787,21 @@ function renderCeremonyScreen(): string {
               ? `<div class="slot-window"><span class="slot-placeholder">?</span></div>
                  <div class="cpod-name">Finalista</div>`
               : `
-                <div class="slot-window ${isSpinning ? 'spinning' : ''}">
+                ${awardHeader}
+                <div class="slot-window ${isSpinning ? 'spinning' : ''} ${pulseClass}">
                   ${
                     ceremonyStage === 'duel_scores'
                       ? `<span class="slot-placeholder">?</span>`
                       : renderSlotMedia(shownTarget)
                   }
                 </div>
-                <div class="cpod-score">${actual.evaluation.totalScore}</div>
+                <div class="cpod-score ${ceremonyStage === 'duel_scores' || isDone ? 'score-pop' : ''}" data-duel-score="${place}">${actual.evaluation.totalScore}</div>
                 <div class="cpod-name">${isDone ? escapeHtml(actual.entry.name) : isSpinning ? escapeHtml(shownTarget.entry.name) : '???'}</div>
                 <div class="cpod-dream">${isDone ? escapeHtml(actual.dreamName) : 'Sueño Secreto'}</div>
               `
           }
         </div>
-        <div class="cpod-pedestal">${place === 1 ? '1.º' : '2.º'}</div>
+        <div class="cpod-pedestal"><span class="cpod-pedestal-num">${place}</span></div>
       </div>
     `;
   };
@@ -1731,8 +1814,9 @@ function renderCeremonyScreen(): string {
           ${
             show3
               ? `
+                <div class="cpod-award-badge">${ICON_MEDAL_BRONZE}</div>
                 <div class="slot-window">${renderSlotMedia(third)}</div>
-                <div class="cpod-score">${third.evaluation.totalScore}</div>
+                <div class="cpod-score score-pop">${third.evaluation.totalScore}</div>
                 <div class="cpod-name">${escapeHtml(third.entry.name)}</div>
                 <div class="cpod-dream">${escapeHtml(third.dreamName)}</div>
               `
@@ -1740,7 +1824,7 @@ function renderCeremonyScreen(): string {
                  <div class="cpod-name">3.º puesto</div>`
           }
         </div>
-        <div class="cpod-pedestal">3.º</div>
+        <div class="cpod-pedestal"><span class="cpod-pedestal-num">3</span></div>
       </div>
     `;
   };
@@ -1748,12 +1832,17 @@ function renderCeremonyScreen(): string {
   return `
     <div class="ceremony-stage">
       <div class="ceremony-head">
-        <div class="pill pill-accent">${escapeHtml(headPill)}</div>
+        <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">
+          <span class="pill pill-accent">${escapeHtml(headPill)}</span>
+          ${byMinimalMargin ? `<span class="pill pill-warn">Por la mínima</span>` : ''}
+        </div>
         <h2 class="ceremony-title">${escapeHtml(headTitle)}</h2>
       </div>
 
       <div class="ceremony-body">
         <div class="ceremony-podium-wrap">
+          <div class="podium-spotlights ${isDone ? 'active' : ''}"></div>
+
           ${
             ceremonyStage === 'podium_3_orbit'
               ? `
@@ -1781,6 +1870,7 @@ function renderCeremonyScreen(): string {
             ${renderDuelCol(1, first, slotIndex1)}
             ${renderThirdCol()}
           </div>
+          <div class="podium-platform-base" aria-hidden="true"></div>
 
           <div class="ceremony-banner-note">${escapeHtml(noteLine)}</div>
         </div>

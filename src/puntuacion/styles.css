@@ -1730,6 +1730,319 @@ select,
   line-height: 1.25;
 }
 
+/* ============================================================
+   Podio visual de gala (3D metalizado, focos, shimmer y pop)
+   ============================================================ */
+
+.ceremony-podium-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 4px 4px 0;
+}
+
+/* Focos de luz sutiles detras del 1.er puesto */
+.podium-spotlights {
+  position: absolute;
+  inset: -16px -12px 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.podium-spotlights.active {
+  opacity: 1;
+}
+
+.podium-spotlights::before,
+.podium-spotlights::after {
+  content: '';
+  position: absolute;
+  top: -28%;
+  width: 52%;
+  height: 145%;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(229, 169, 60, 0.24) 0%,
+    rgba(229, 169, 60, 0.08) 45%,
+    transparent 74%
+  );
+  filter: blur(8px);
+}
+
+.podium-spotlights::before {
+  left: 6%;
+  transform: rotate(-16deg);
+}
+
+.podium-spotlights::after {
+  right: 6%;
+  transform: rotate(16deg);
+}
+
+[data-theme='light'] .podium-spotlights::before,
+[data-theme='light'] .podium-spotlights::after {
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(196, 132, 24, 0.2) 0%,
+    rgba(196, 132, 24, 0.06) 45%,
+    transparent 74%
+  );
+}
+
+.ceremony-podium {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 1.8vw, 14px);
+  align-items: end;
+}
+
+.ceremony-podium.two-players {
+  grid-template-columns: repeat(2, 1fr);
+  max-width: 470px;
+}
+
+/* Plataforma base comun del podio con sombra proyectada */
+.podium-platform-base {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 12px;
+  border-radius: 4px 4px 10px 10px;
+  background: linear-gradient(180deg, var(--surface-elevated), var(--surface-subtle));
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+  margin-top: -6px;
+}
+
+[data-theme='light'] .podium-platform-base {
+  background: linear-gradient(180deg, #e5dfd3, #d2c8b6);
+  box-shadow: 0 8px 18px rgba(24, 26, 31, 0.16);
+}
+
+.cpod-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.cpod-card {
+  width: 100%;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  padding: clamp(6px, 1.1dvh, 10px) 6px;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: clamp(118px, 21dvh, 178px);
+  justify-content: center;
+  transition: border-color 0.28s ease, box-shadow 0.28s ease, opacity 0.35s ease, transform 0.35s ease;
+}
+
+.cpod-col.place-1 .cpod-card.revealed {
+  border-color: #e5a93c;
+  box-shadow: 0 0 0 1px rgba(229, 169, 60, 0.55), 0 10px 26px rgba(229, 169, 60, 0.18);
+  animation: podiumRevealImpact 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cpod-col.place-2 .cpod-card.revealed {
+  border-color: #94a3b8;
+  animation: podiumRevealImpact 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cpod-col.place-3 .cpod-card.revealed {
+  border-color: #c97b42;
+  animation: podiumRevealImpact 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cpod-award-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.champion-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2b1a02;
+  background: linear-gradient(110deg, #f6d57a 0%, #e5a93c 55%, #f6d57a 100%);
+  border: 1px solid #b87c18;
+  overflow: hidden;
+}
+
+.champion-pill::after,
+.trophy-shimmer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 80%
+  );
+  animation: metallicShimmer 2.6s ease-in-out infinite;
+}
+
+.trophy-shimmer {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+/* Escalones 3D con borde superior biselado y acabados metalicos */
+.cpod-pedestal {
+  position: relative;
+  width: 100%;
+  border-radius: 10px 10px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px rgba(0, 0, 0, 0.22);
+}
+
+.cpod-pedestal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.04));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.cpod-pedestal-num {
+  font-size: clamp(26px, 5.5vw, 38px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.cpod-col.place-1 .cpod-pedestal {
+  height: clamp(58px, 11.5dvh, 96px);
+  background: linear-gradient(165deg, #ecc05b 0%, #c68822 52%, #8a580e 100%);
+  border: 1px solid #f4d684;
+  color: #fff8e1;
+}
+
+.cpod-col.place-2 .cpod-pedestal {
+  height: clamp(44px, 8.5dvh, 72px);
+  background: linear-gradient(165deg, #cfd8e3 0%, #8d9bb0 55%, #5b6779 100%);
+  border: 1px solid #e2e8f0;
+  color: #f8fafc;
+}
+
+.cpod-col.place-3 .cpod-pedestal {
+  height: clamp(34px, 6.5dvh, 54px);
+  background: linear-gradient(165deg, #d8925c 0%, #a95e2a 55%, #6f3915 100%);
+  border: 1px solid #ebb284;
+  color: #fff3e8;
+}
+
+[data-theme='light'] .cpod-col.place-1 .cpod-pedestal {
+  background: linear-gradient(165deg, #f3cd6d 0%, #d4942a 55%, #9f6712 100%);
+}
+
+[data-theme='light'] .cpod-col.place-2 .cpod-pedestal {
+  background: linear-gradient(165deg, #d6dde6 0%, #96a3b5 55%, #687588 100%);
+}
+
+[data-theme='light'] .cpod-col.place-3 .cpod-pedestal {
+  background: linear-gradient(165deg, #dfa06e 0%, #b56834 55%, #7e431c 100%);
+}
+
+/* Pulso en cada cambio de tragaperras + pop en puntuaciones */
+.slot-window.spinning.tick-pulse {
+  animation: slotTickPulse 0.16s ease-out;
+}
+
+.score-pop {
+  display: inline-block;
+  animation: scorePopAnim 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.out-podium-card {
+  opacity: 0;
+  transform: translateY(14px) scale(0.97);
+  transition: opacity 0.36s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: none;
+}
+
+.out-podium-card.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@keyframes podiumRevealImpact {
+  0% {
+    opacity: 0.25;
+    transform: translateY(14px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes metallicShimmer {
+  0% { left: -120%; }
+  45%, 100% { left: 160%; }
+}
+
+@keyframes slotTickPulse {
+  0% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes scorePopAnim {
+  0% { transform: scale(0.75); opacity: 0.3; }
+  65% { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flip-card,
   .bar-fill,
@@ -1739,7 +2052,13 @@ select,
   .base-rank-row,
   .out-podium-card,
   .orbit-ring,
-  .orbit-avatar-wrap {
+  .orbit-avatar-wrap,
+  .cpod-card,
+  .champion-pill::after,
+  .trophy-shimmer::after,
+  .slot-window.spinning.tick-pulse,
+  .score-pop,
+  .podium-spotlights {
     transition: none !important;
     animation: none !important;
   }

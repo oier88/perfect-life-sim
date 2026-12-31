@@ -5,6 +5,7 @@ import {
   computeBaseRevealOrder,
   computeFinalAwards,
   formatSummaryText,
+  getOutOfPodiumEntries,
   scoreAndRankPlayers,
   scoreSingleEntry,
 } from '../puntuacion/calc';
@@ -504,5 +505,41 @@ describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
     );
     expect(resetRes.validMoves).toEqual([]);
     expect(resetRes.finalResources).toEqual({ D: 5, TL: 2, SM: 2, SF: 8 });
+  });
+
+  it('asigna siempre 4.º (nunca 3.º) al primer jugador fuera del podio en partidas de 4, 5 y 6 jugadores', () => {
+    const baseEntries: PlayerEntryInput[] = [
+      makeEntry({ id: 'p1', name: 'Primero', dreamId: 'rentista', resources: { D: 8, TL: 2, SM: 2, SF: 9 } }),
+      makeEntry({ id: 'p2', name: 'Segundo', dreamId: 'eterna_juventud', resources: { D: 3, TL: 3, SM: 3, SF: 10 } }),
+      makeEntry({ id: 'p3', name: 'Tercero', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 5, SF: 8 } }),
+      makeEntry({ id: 'p4', name: 'Cuarto', dreamId: 'bohemio_feliz', resources: { D: 1, TL: 3, SM: 3, SF: 8 } }),
+      makeEntry({ id: 'p5', name: 'Quinto', dreamId: 'nomada_digital', resources: { D: 2, TL: 2, SM: 1, SF: 8 } }),
+      makeEntry({ id: 'p6', name: 'Sexto', dreamId: 'coleccionista', resources: { D: 1, TL: 1, SM: 1, SF: 7 } }),
+    ];
+
+    // 4 jugadores
+    const out4 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 4)));
+    expect(out4).toHaveLength(1);
+    expect(out4[0].displayRank).toBe(4);
+
+    // 5 jugadores
+    const out5 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 5)));
+    expect(out5.map((x) => x.displayRank)).toEqual([4, 5]);
+
+    // 6 jugadores
+    const out6 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries));
+    expect(out6.map((x) => x.displayRank)).toEqual([4, 5, 6]);
+
+    // Empate exacto entre el 3.º y el 4.º: quien aparece fuera del podio sigue mostrándose como 4.º, nunca 3.º
+    const tiedThirdFourth: PlayerEntryInput[] = [
+      baseEntries[0],
+      baseEntries[1],
+      makeEntry({ id: 't3', name: 'TerceroA', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
+      makeEntry({ id: 't4', name: 'CuartoB', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
+      baseEntries[4],
+    ];
+    const outTied = getOutOfPodiumEntries(scoreAndRankPlayers(data, tiedThirdFourth));
+    expect(outTied[0].displayRank).toBe(4);
+    expect(outTied[1].displayRank).toBe(5);
   });
 });
