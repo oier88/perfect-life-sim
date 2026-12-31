@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { loadRealGameData } from './helpers';
 import {
   applyValidatedPensionMoves,
+  buildBreakdownMatrix,
+  buildOlympicCeremonyPlan,
   computeBaseRevealOrder,
   computeFinalAwards,
   formatSummaryText,
@@ -507,7 +509,7 @@ describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
     expect(resetRes.finalResources).toEqual({ D: 5, TL: 2, SM: 2, SF: 8 });
   });
 
-  it('asigna siempre 4.º (nunca 3.º) al primer jugador fuera del podio en partidas de 4, 5 y 6 jugadores', () => {
+  it('aplica ranking olímpico real en empates absolutos: 1+4 en 2.º, empate en 1.º, empate en 3.º y empate en 4.º', () => {
     const baseEntries: PlayerEntryInput[] = [
       makeEntry({ id: 'p1', name: 'Primero', dreamId: 'rentista', resources: { D: 8, TL: 2, SM: 2, SF: 9 } }),
       makeEntry({ id: 'p2', name: 'Segundo', dreamId: 'eterna_juventud', resources: { D: 3, TL: 3, SM: 3, SF: 10 } }),
@@ -517,29 +519,108 @@ describe('Calculadora oficial de puntuación final (puntuacion.html)', () => {
       makeEntry({ id: 'p6', name: 'Sexto', dreamId: 'coleccionista', resources: { D: 1, TL: 1, SM: 1, SF: 7 } }),
     ];
 
-    // 4 jugadores
-    const out4 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 4)));
-    expect(out4).toHaveLength(1);
-    expect(out4[0].displayRank).toBe(4);
+    // Sin empates en 4, 5 y 6 jugadores: el primero fuera del podio es siempre 4.º
+    expect(getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 4))).map((x) => x.displayRank)).toEqual([4]);
+    expect(getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 5))).map((x) => x.displayRank)).toEqual([4, 5]);
+    expect(getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries)).map((x) => x.displayRank)).toEqual([4, 5, 6]);
 
-    // 5 jugadores
-    const out5 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries.slice(0, 5)));
-    expect(out5.map((x) => x.displayRank)).toEqual([4, 5]);
+    // 1) 5 jugadores: 1 ganador + 4 empatados absolutos en 2.º puesto
+    const tieFourSecond: PlayerEntryInput[] = [
+      makeEntry({ id: 'w1', name: 'Campeón', dreamId: 'rentista', resources: { D: 9, TL: 2, SM: 2, SF: 9 } }),
+      makeEntry({ id: 's1', name: 'Emp2A', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 3, SF: 8 } }),
+      makeEntry({ id: 's2', name: 'Emp2B', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 3, SF: 8 } }),
+      makeEntry({ id: 's3', name: 'Emp2C', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 3, SF: 8 } }),
+      makeEntry({ id: 's4', name: 'Emp2D', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 3, SF: 8 } }),
+    ];
+    const plan1plus4 = buildOlympicCeremonyPlan(scoreAndRankPlayers(data, tieFourSecond));
+    expect(plan1plus4.first).toHaveLength(1);
+    expect(plan1plus4.second).toHaveLength(4);
+    expect(plan1plus4.third).toHaveLength(0);
+    expect(plan1plus4.outOfPodiumGroups).toHaveLength(0);
+    expect(plan1plus4.showSecondPedestal).toBe(true);
+    expect(plan1plus4.showThirdPedestal).toBe(false);
 
-    // 6 jugadores
-    const out6 = getOutOfPodiumEntries(scoreAndRankPlayers(data, baseEntries));
-    expect(out6.map((x) => x.displayRank)).toEqual([4, 5, 6]);
+    // 2) Empate absoluto en 1.º puesto (2 co-campeones -> sin escalón de plata, el siguiente es 3.º en bronce)
+    const tieTwoFirst: PlayerEntryInput[] = [
+      makeEntry({ id: 'f1', name: 'OroA', dreamId: 'rentista', resources: { D: 8, TL: 2, SM: 2, SF: 9 } }),
+      makeEntry({ id: 'f2', name: 'OroB', dreamId: 'rentista', resources: { D: 8, TL: 2, SM: 2, SF: 9 } }),
+      makeEntry({ id: 'b1', name: 'Bronce', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 3, SF: 8 } }),
+      makeEntry({ id: 'o4', name: 'Cuarto', dreamId: 'coleccionista', resources: { D: 1, TL: 1, SM: 1, SF: 8 } }),
+    ];
+    const planShared1 = buildOlympicCeremonyPlan(scoreAndRankPlayers(data, tieTwoFirst));
+    expect(planShared1.hasSharedVictory).toBe(true);
+    expect(planShared1.first).toHaveLength(2);
+    expect(planShared1.second).toHaveLength(0);
+    expect(planShared1.showSecondPedestal).toBe(false);
+    expect(planShared1.third).toHaveLength(1);
+    expect(planShared1.showThirdPedestal).toBe(true);
+    expect(planShared1.outOfPodiumGroups).toHaveLength(1);
+    expect(planShared1.outOfPodiumGroups[0].rank).toBe(4);
 
-    // Empate exacto entre el 3.º y el 4.º: quien aparece fuera del podio sigue mostrándose como 4.º, nunca 3.º
-    const tiedThirdFourth: PlayerEntryInput[] = [
+    // 3) Empate absoluto en 3.º puesto (ambos en bronce; el siguiente pasa a 5.º fuera del podio)
+    const tieTwoThird: PlayerEntryInput[] = [
       baseEntries[0],
       baseEntries[1],
-      makeEntry({ id: 't3', name: 'TerceroA', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
-      makeEntry({ id: 't4', name: 'CuartoB', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
-      baseEntries[4],
+      makeEntry({ id: 't3a', name: 'BronceA', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
+      makeEntry({ id: 't3b', name: 'BronceB', dreamId: 'paz_interior', resources: { D: 2, TL: 2, SM: 4, SF: 8 } }),
+      baseEntries[5],
     ];
-    const outTied = getOutOfPodiumEntries(scoreAndRankPlayers(data, tiedThirdFourth));
-    expect(outTied[0].displayRank).toBe(4);
-    expect(outTied[1].displayRank).toBe(5);
+    const planTie3 = buildOlympicCeremonyPlan(scoreAndRankPlayers(data, tieTwoThird));
+    expect(planTie3.third).toHaveLength(2);
+    expect(planTie3.outOfPodiumGroups).toHaveLength(1);
+    expect(planTie3.outOfPodiumGroups[0].rank).toBe(5);
+
+    // 4) Empate absoluto en 4.º puesto (agrupados en 4.º · Empate y el último es 6.º)
+    const tieTwoFourth: PlayerEntryInput[] = [
+      baseEntries[0],
+      baseEntries[1],
+      baseEntries[2],
+      makeEntry({ id: 'o4a', name: 'CuartoA', dreamId: 'bohemio_feliz', resources: { D: 1, TL: 3, SM: 3, SF: 8 } }),
+      makeEntry({ id: 'o4b', name: 'CuartoB', dreamId: 'bohemio_feliz', resources: { D: 1, TL: 3, SM: 3, SF: 8 } }),
+      baseEntries[5],
+    ];
+    const planTie4 = buildOlympicCeremonyPlan(scoreAndRankPlayers(data, tieTwoFourth));
+    expect(planTie4.outOfPodiumGroups).toHaveLength(2);
+    expect(planTie4.outOfPodiumGroups[0].rank).toBe(4);
+    expect(planTie4.outOfPodiumGroups[0].isTie).toBe(true);
+    expect(planTie4.outOfPodiumGroups[0].players).toHaveLength(2);
+    expect(planTie4.outOfPodiumGroups[1].rank).toBe(6);
+  });
+
+  it('genera las 6 filas comparativas y resalta correctamente a los líderes por categoría en la matriz de desglose', () => {
+    const entries: PlayerEntryInput[] = [
+      makeEntry({
+        id: 'm1',
+        name: 'Elena',
+        dreamId: 'rentista',
+        resources: { D: 6, TL: 2, SM: 2, SF: 8 }, // Base 18, Sueno +6, Hitos 10, Bonus +2, SF 0 -> Total 36
+        hitoIds: ['piso_propiedad', 'perro_adoptado', 'teletrabajo'],
+      }),
+      makeEntry({
+        id: 'm2',
+        name: 'Carlos',
+        dreamId: 'eterna_juventud',
+        resources: { D: 3, TL: 4, SM: 4, SF: 10 }, // Base 21 (lider Base!), Sueno +10 (lider Sueno!), Hitos 0, Bonus +4 (lider Bonus!), SF 0 -> Total 35
+        hitoIds: [],
+      }),
+    ];
+    const ranked = scoreAndRankPlayers(data, entries);
+    const matrix = buildBreakdownMatrix(ranked);
+
+    expect(matrix.map((r) => r.key)).toEqual(['base', 'dream', 'hitos', 'bonus', 'sf', 'total']);
+
+    const rowBase = matrix.find((r) => r.key === 'base')!;
+    expect(rowBase.values.find((v) => v.playerId === 'm2')?.isLeader).toBe(true);
+    expect(rowBase.values.find((v) => v.playerId === 'm1')?.isLeader).toBe(false);
+
+    const rowHitos = matrix.find((r) => r.key === 'hitos')!;
+    expect(rowHitos.values.find((v) => v.playerId === 'm1')?.isLeader).toBe(true);
+
+    const rowBonus = matrix.find((r) => r.key === 'bonus')!;
+    expect(rowBonus.values.find((v) => v.playerId === 'm2')?.display).toBe('+4');
+    expect(rowBonus.values.find((v) => v.playerId === 'm2')?.isLeader).toBe(true);
+
+    const rowTotal = matrix.find((r) => r.key === 'total')!;
+    expect(rowTotal.values.find((v) => v.playerId === 'm1')?.isLeader).toBe(true);
   });
 });

@@ -8,11 +8,11 @@ import type { CardTextsData } from '../engine/interactive/types';
 import { getCardArtUrl } from '../ui/art';
 import {
   applyValidatedPensionMoves,
+  buildBreakdownMatrix,
+  buildOlympicCeremonyPlan,
   computeBaseRevealOrder,
   computeFinalAwards,
-  formatNumberEs,
   formatSummaryText,
-  getOutOfPodiumEntries,
   MAX_HITOS,
   MAX_PENSION_MOVES,
   resourceFullName,
@@ -48,6 +48,12 @@ import {
   ICON_PLUS,
   ICON_QR,
   ICON_REPEAT,
+  ICON_ROW_BASE,
+  ICON_ROW_BONUS,
+  ICON_ROW_DREAM,
+  ICON_ROW_HITOS,
+  ICON_ROW_SF,
+  ICON_ROW_TOTAL,
   ICON_SUN,
   ICON_TRASH,
   ICON_TROPHY,
@@ -399,9 +405,10 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
     return;
   }
 
-  const outCount = Math.max(0, n - 3);
-  const outStageMs = outCount > 0 ? outCount * 650 + 5500 : 0;
-  const paso4Ms = n >= 3 ? 4000 + 2500 : 0;
+  const plan = buildOlympicCeremonyPlan(ranked);
+  const outGroupCount = plan.outOfPodiumGroups.length;
+  const outStageMs = outGroupCount > 0 ? outGroupCount * 650 + 5500 : 0;
+  const paso4Ms = plan.showThirdPedestal ? 4000 + 2500 : 0;
   const paso5Ms = 1500 + 5000;
   ceremonyAutoStartedAt = Date.now();
   ceremonyAutoTotalMs = 2800 + outStageMs + paso4Ms + paso5Ms;
@@ -422,7 +429,7 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
   }, 1860);
 
   const runPaso4And5 = () => {
-    if (n >= 3) {
+    if (plan.showThirdPedestal) {
       // Paso 4: Podio expectante con orbitas durante 4 segundos completos (4000 ms)
       ceremonyStage = 'podium_3_orbit';
       render();
@@ -442,18 +449,23 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
   };
 
   const runPaso5Duel = () => {
-    // Paso 5.1: Mostrar unicamente las dos puntuaciones finales en 2.o y 1.o con roll-up (pausa ~1,5 s)
+    // Paso 5.1: Mostrar unicamente puntuaciones finales (1.o y 2.o, o solo 1.o compartido)
     ceremonyStage = 'duel_scores';
     slotIndex2 = 0;
-    slotIndex1 = 1;
+    slotIndex1 = plan.hasSharedVictory ? 0 : 1;
     slotTickCount = 0;
     sound.playTick();
     render();
-    animateRollUpSelector('[data-duel-score="2"]', ranked[1].evaluation.totalScore, 520);
-    animateRollUpSelector('[data-duel-score="1"]', ranked[0].evaluation.totalScore, 520);
+
+    if (plan.first[0]) {
+      animateRollUpSelector('[data-duel-score="1"]', plan.first[0].evaluation.totalScore, 520);
+    }
+    if (plan.second[0]) {
+      animateRollUpSelector('[data-duel-score="2"]', plan.second[0].evaluation.totalScore, 520);
+    }
 
     scheduleCeremony(() => {
-      // Paso 5.2: Efecto tragaperras (~5,0 s) con desaceleracion ease-out muy marcada (ultimo 1,5 s muy lento)
+      // Paso 5.2: Efecto tragaperras (~5,0 s) con desaceleracion ease-out muy marcada
       ceremonyStage = 'duel_spin';
       render();
 
@@ -468,6 +480,7 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
         sumW += w;
       }
 
+      const cycleLen = plan.hasSharedVictory ? Math.max(2, plan.first.length) : 2;
       let elapsed = 0;
       for (let step = 0; step < totalSteps; step++) {
         const stepDelay = Math.round((weights[step] / sumW) * totalDurationMs);
@@ -477,12 +490,12 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
         scheduleCeremony(() => {
           if (step < totalSteps - 1) {
             slotIndex2 = (slotIndex2 + 1) % 2;
-            slotIndex1 = (slotIndex1 + 1) % 2;
+            slotIndex1 = (slotIndex1 + 1) % cycleLen;
             slotTickCount += 1;
             sound.playSlotClick(progress);
             render();
           } else {
-            // Paso 5.3: Detenerse de golpe y revelar 2.o y 1.o a la vez
+            // Paso 5.3: Detenerse de golpe y revelar todos los puestos del podio a la vez
             ceremonyStage = 'done';
             sound.playPodium(1);
             fireWinnerConfetti();
@@ -494,13 +507,13 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
   };
 
   scheduleCeremony(() => {
-    if (outCount > 0) {
-      // Paso 3: Fuera del podio (6.o -> 5.o -> 4.o cada ~650 ms, luego pausa de ~5,5 s)
+    if (outGroupCount > 0) {
+      // Paso 3: Fuera del podio (grupos con puesto olimpico >= 4 de abajo arriba, luego pausa ~5,5 s)
       ceremonyStage = 'out_of_podium';
       outVisibleCount = 0;
       render();
 
-      for (let step = 1; step <= outCount; step++) {
+      for (let step = 1; step <= outGroupCount; step++) {
         scheduleCeremony(() => {
           outVisibleCount = step;
           sound.playFlip();
@@ -508,7 +521,7 @@ function startAutomaticCeremony(ranked: PlayerScoredResult[]): void {
         }, (step - 1) * 650 + 80);
       }
 
-      const afterAllOutMs = (outCount - 1) * 650 + 80 + 5500;
+      const afterAllOutMs = (outGroupCount - 1) * 650 + 80 + 5500;
       scheduleCeremony(() => {
         runPaso4And5();
       }, afterAllOutMs);
@@ -1660,10 +1673,11 @@ function renderCeremonyScreen(): string {
     `;
   }
 
-  // Paso 3: Fuera del podio (4.o, 5.o, 6.o) — aparece de abajo arriba (6.o -> 5.o -> 4.o)
+  // Paso 3: Fuera del podio (puesto olimpico >= 4) — aparece de abajo arriba (6.o -> 5.o -> 4.o)
   if (ceremonyStage === 'out_of_podium') {
-    const outsideEntries = getOutOfPodiumEntries(ranked);
-    const totalOut = outsideEntries.length;
+    const plan = buildOlympicCeremonyPlan(ranked);
+    const groups = plan.outOfPodiumGroups;
+    const totalOut = groups.length;
     return `
       <div class="ceremony-stage">
         <div class="ceremony-head">
@@ -1674,28 +1688,60 @@ function renderCeremonyScreen(): string {
 
         <div class="ceremony-body">
           <div class="out-podium-list">
-            ${outsideEntries
-              .map(({ result: r, displayRank }, idx) => {
-                // Orden inverso: el ultimo (idx = totalOut - 1) sale primero hasta el 4.o (idx = 0)
+            ${groups
+              .map((grp, idx) => {
                 const isShown = idx >= totalOut - outVisibleCount;
-                return `
-                  <div class="out-podium-card ${isShown ? 'visible' : ''}">
-                    <div class="player-row-left">
-                      <span class="rank-pos">${displayRank}.º</span>
-                      ${
-                        getPortraitUrl(r)
-                          ? `<img class="avatar-thumb" src="${getPortraitUrl(r)!}" alt="${escapeHtml(r.entry.name)}" />`
-                          : `<span class="avatar-placeholder">${escapeHtml(r.entry.name.slice(0, 1).toUpperCase())}</span>`
-                      }
-                      <div class="player-row-meta">
-                        <div class="player-row-name">${escapeHtml(r.entry.name)}</div>
-                        <div class="player-row-sub">
-                          ${r.characterName ? `<span>${escapeHtml(r.characterName)}</span>` : ''}
-                          <span class="pill pill-accent">${escapeHtml(r.dreamName)}</span>
+                const firstP = grp.players[0];
+                if (!grp.isTie) {
+                  return `
+                    <div class="out-podium-card ${isShown ? 'visible' : ''}">
+                      <div class="player-row-left">
+                        <span class="rank-pos">${grp.rank}.º</span>
+                        ${
+                          getPortraitUrl(firstP)
+                            ? `<img class="avatar-thumb" src="${getPortraitUrl(firstP)!}" alt="${escapeHtml(firstP.entry.name)}" />`
+                            : `<span class="avatar-placeholder">${escapeHtml(firstP.entry.name.slice(0, 1).toUpperCase())}</span>`
+                        }
+                        <div class="player-row-meta">
+                          <div class="player-row-name">${escapeHtml(firstP.entry.name)}</div>
+                          <div class="player-row-sub">
+                            ${firstP.characterName ? `<span>${escapeHtml(firstP.characterName)}</span>` : ''}
+                            <span class="pill pill-accent">${escapeHtml(firstP.dreamName)}</span>
+                          </div>
                         </div>
                       </div>
+                      <div class="base-rank-score ${isShown ? 'score-pop' : ''}">${firstP.evaluation.totalScore}</div>
                     </div>
-                    <div class="base-rank-score ${isShown ? 'score-pop' : ''}">${r.evaluation.totalScore}</div>
+                  `;
+                }
+
+                // Grupo empatado absoluto fuera del podio (ej. "4.o · Empate")
+                return `
+                  <div class="out-podium-card ${isShown ? 'visible' : ''}" style="flex-direction:column;align-items:stretch;gap:4px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <span class="rank-pos">${grp.rank}.º</span>
+                        <span class="pill pill-warn">${grp.rank}.º · Empate (${grp.players.length})</span>
+                      </div>
+                      <div class="base-rank-score ${isShown ? 'score-pop' : ''}">${firstP.evaluation.totalScore}</div>
+                    </div>
+                    <div class="out-tie-members">
+                      ${grp.players
+                        .map(
+                          (p) => `
+                          <span class="out-tie-chip">
+                            ${
+                              getPortraitUrl(p)
+                                ? `<img src="${getPortraitUrl(p)!}" alt="${escapeHtml(p.entry.name)}" />`
+                                : `<span class="mini-init">${escapeHtml(p.entry.name.slice(0, 1).toUpperCase())}</span>`
+                            }
+                            <span>${escapeHtml(p.entry.name)}</span>
+                            <span style="color:var(--text-muted);font-weight:600;">· ${escapeHtml(p.dreamName)}</span>
+                          </span>
+                        `,
+                        )
+                        .join('')}
+                    </div>
                   </div>
                 `;
               })
@@ -1710,24 +1756,27 @@ function renderCeremonyScreen(): string {
     `;
   }
 
-  // Pasos 4 y 5: Podio de gala 3D (3.o puesto -> Duelo final tragaperras -> Resultado final)
-  const isTwo = ranked.length < 3;
-  const first = ranked[0];
-  const second = ranked[1];
-  const third = ranked[2];
-  const finalistsTwo = [first, second];
-  const finalistsThree = ranked.slice(0, Math.min(3, ranked.length));
+  // Pasos 4 y 5: Podio olimpico de gala 3D (con soporte de grupos empatados y saltos olimpicos)
+  const plan = buildOlympicCeremonyPlan(ranked);
+  const firstGroup = plan.first;
+  const secondGroup = plan.second;
+  const thirdGroup = plan.third;
+  const firstLead = firstGroup[0];
+  const secondLead = secondGroup[0];
+  const thirdLead = thirdGroup[0];
+  const podiumPlayers = [...firstGroup, ...secondGroup, ...thirdGroup];
 
-  const show3 = !isTwo && ceremonyStage !== 'podium_3_orbit';
+  const show3 = plan.showThirdPedestal && ceremonyStage !== 'podium_3_orbit';
   const showDuelScores =
     ceremonyStage === 'duel_scores' || ceremonyStage === 'duel_spin' || ceremonyStage === 'done';
   const isSpinning = ceremonyStage === 'duel_spin';
   const isDone = ceremonyStage === 'done';
 
-  const winners = ranked.filter((r) => r.isWinner);
-  const sharedWin = winners.length > 1;
-  const margin = first && second ? first.evaluation.totalScore - second.evaluation.totalScore : 0;
-  const byMinimalMargin = isDone && !sharedWin && !first.tieBreakReason && margin >= 1 && margin <= 2;
+  const sharedWin = plan.hasSharedVictory;
+  const margin =
+    firstLead && secondLead ? firstLead.evaluation.totalScore - secondLead.evaluation.totalScore : 0;
+  const byMinimalMargin =
+    isDone && !sharedWin && !firstLead?.tieBreakReason && margin >= 1 && margin <= 2;
 
   let headPill = 'Podio final';
   let headTitle = 'Perfect Life';
@@ -1736,47 +1785,117 @@ function renderCeremonyScreen(): string {
   if (ceremonyStage === 'podium_3_orbit') {
     headPill = 'Paso 4 · Tercer puesto';
     headTitle = '¿Quién sube al tercer escalón?';
-  } else if (ceremonyStage === 'podium_3_reveal') {
-    headPill = 'Paso 4 · Tercer puesto';
-    headTitle = `3.º puesto: ${third.entry.name}`;
-    noteLine = `Enhorabuena, ${third.entry.name}: bronce merecido con ${third.dreamName}.`;
+  } else if (ceremonyStage === 'podium_3_reveal' && thirdLead) {
+    headPill = thirdGroup.length > 1 ? 'Paso 4 · 3.º puesto (Empate)' : 'Paso 4 · Tercer puesto';
+    headTitle =
+      thirdGroup.length > 1
+        ? `3.º puesto compartido: ${thirdGroup.map((p) => p.entry.name).join(' y ')}`
+        : `3.º puesto: ${thirdLead.entry.name}`;
+    noteLine =
+      thirdGroup.length > 1
+        ? `Empate absoluto por el bronce con ${thirdLead.evaluation.totalScore} puntos.`
+        : `Enhorabuena, ${thirdLead.entry.name}: bronce merecido con ${thirdLead.dreamName}.`;
   } else if (ceremonyStage === 'duel_scores') {
-    headPill = 'Paso 5 · Duelo final';
-    headTitle = 'Dos finalistas, dos puntuaciones';
-    noteLine = 'Preparando el desenlace entre el 1.º y el 2.º puesto...';
+    headPill = sharedWin ? 'Paso 5 · Desenlace final' : 'Paso 5 · Duelo final';
+    headTitle = sharedWin ? 'Puntuación máxima alcanzada' : 'Dos puntuaciones, un campeón';
+    noteLine = sharedWin
+      ? 'Preparando la revelación de la cima del podio...'
+      : 'Preparando el desenlace entre el 1.º y el 2.º puesto...';
   } else if (ceremonyStage === 'duel_spin') {
     headPill = 'Paso 5 · Duelo final';
     headTitle = '¿Quién se lleva la vida perfecta?';
-  } else if (isDone) {
+  } else if (isDone && firstLead) {
     headPill = 'Resultado final';
     headTitle = sharedWin
-      ? `Victoria compartida: ${winners.map((w) => w.entry.name).join(' y ')}`
-      : `Victoria para ${first.entry.name}`;
-    if (first.tieBreakReason) {
-      noteLine = first.tieBreakReason;
-    } else if (first.evaluation.objectiveMet) {
-      noteLine = `Cumplió ${first.dreamName} (+${first.evaluation.objectiveBonusPoints} puntos).`;
+      ? `Victoria compartida: ${firstGroup.map((w) => w.entry.name).join(' y ')}`
+      : `Victoria para ${firstLead.entry.name}`;
+    if (sharedWin) {
+      noteLine = 'Empate absoluto en puntos y en los 3 criterios de desempate.';
+    } else if (firstLead.tieBreakReason) {
+      noteLine = firstLead.tieBreakReason;
+    } else if (firstLead.evaluation.objectiveMet) {
+      noteLine = `Cumplió ${firstLead.dreamName} (+${firstLead.evaluation.objectiveBonusPoints} puntos).`;
     }
   }
 
-  const renderSlotMedia = (target: PlayerScoredResult) => {
+  const renderSinglePortrait = (target: PlayerScoredResult) => {
     const url = getPortraitUrl(target);
     if (url) return `<img src="${url}" alt="${escapeHtml(target.entry.name)}" />`;
     return `<span class="slot-placeholder">${escapeHtml(target.entry.name.slice(0, 1).toUpperCase())}</span>`;
   };
 
-  const renderDuelCol = (place: 1 | 2, actual: PlayerScoredResult, slotIdx: number) => {
-    const shownTarget = isDone ? actual : finalistsTwo[slotIdx % 2];
+  const renderGroupMiniGrid = (group: PlayerScoredResult[], spinningCls = '') => {
+    const shown = group.slice(0, 4);
+    return `
+      <div class="tie-avatar-grid ${spinningCls}">
+        ${shown
+          .map((p) => {
+            const url = getPortraitUrl(p);
+            return url
+              ? `<img class="tie-avatar-mini" src="${url}" alt="${escapeHtml(p.entry.name)}" />`
+              : `<span class="tie-avatar-mini">${escapeHtml(p.entry.name.slice(0, 1).toUpperCase())}</span>`;
+          })
+          .join('')}
+      </div>
+    `;
+  };
+
+  const renderDuelCol = (place: 1 | 2, group: PlayerScoredResult[], slotIdx: number) => {
+    const lead = group[0];
+    if (!lead) return '';
     const hidden = !showDuelScores;
+    const isGroupTie = group.length > 1;
     const pulseClass = isSpinning && slotTickCount > 0 ? 'tick-pulse' : '';
+
+    // En Paso 5 tragaperras:
+    // - Si hay victoria compartida en 1.o: cicla entre los co-campeones
+    // - Si 1.o solo vs 2.o (individual o grupo empatado): alterna entre 1.o y el bloque de 2.o
+    const showingFirstBlock = sharedWin ? true : slotIdx % 2 === 0;
+    const spinCoChamp = sharedWin ? firstGroup[slotIdx % firstGroup.length] : firstLead;
+
+    let mediaHtml = '';
+    let nameHtml = '???';
+    let dreamHtml = 'Sueño Secreto';
+
+    if (ceremonyStage === 'duel_scores') {
+      mediaHtml = `<div class="slot-window"><span class="slot-placeholder">?</span></div>`;
+    } else if (isSpinning) {
+      if (sharedWin) {
+        mediaHtml = `<div class="slot-window spinning ${pulseClass}">${renderSinglePortrait(spinCoChamp)}</div>`;
+        nameHtml = escapeHtml(spinCoChamp.entry.name);
+      } else if (showingFirstBlock) {
+        mediaHtml = `<div class="slot-window spinning ${pulseClass}">${renderSinglePortrait(firstLead)}</div>`;
+        nameHtml = escapeHtml(firstLead.entry.name);
+      } else if (secondGroup.length > 1) {
+        mediaHtml = renderGroupMiniGrid(secondGroup, `spinning ${pulseClass}`);
+        nameHtml = `Empate (${secondGroup.length})`;
+      } else if (secondLead) {
+        mediaHtml = `<div class="slot-window spinning ${pulseClass}">${renderSinglePortrait(secondLead)}</div>`;
+        nameHtml = escapeHtml(secondLead.entry.name);
+      }
+    } else if (isDone) {
+      mediaHtml = isGroupTie
+        ? renderGroupMiniGrid(group)
+        : `<div class="slot-window">${renderSinglePortrait(lead)}</div>`;
+      nameHtml = isGroupTie
+        ? escapeHtml(group.map((p) => p.entry.name).join(' · '))
+        : escapeHtml(lead.entry.name);
+      dreamHtml = isGroupTie
+        ? 'Empate absoluto'
+        : escapeHtml(lead.dreamName);
+    }
+
     const awardHeader =
       isDone && place === 1
         ? `<div class="cpod-award-badge">
              <span class="trophy-shimmer">${ICON_TROPHY_GOLD}</span>
-             <span class="champion-pill">${sharedWin ? 'CAMPEONES' : 'CAMPEÓN'}</span>
+             <span class="champion-pill">${sharedWin ? 'CAMPEONES · Victoria compartida' : 'CAMPEÓN'}</span>
            </div>`
         : isDone && place === 2
-          ? `<div class="cpod-award-badge">${ICON_MEDAL_SILVER}</div>`
+          ? `<div class="cpod-award-badge">
+               ${ICON_MEDAL_SILVER}
+               ${isGroupTie ? `<span class="pill pill-warn">Empate</span>` : ''}
+             </div>`
           : '';
 
     return `
@@ -1788,16 +1907,10 @@ function renderCeremonyScreen(): string {
                  <div class="cpod-name">Finalista</div>`
               : `
                 ${awardHeader}
-                <div class="slot-window ${isSpinning ? 'spinning' : ''} ${pulseClass}">
-                  ${
-                    ceremonyStage === 'duel_scores'
-                      ? `<span class="slot-placeholder">?</span>`
-                      : renderSlotMedia(shownTarget)
-                  }
-                </div>
-                <div class="cpod-score ${ceremonyStage === 'duel_scores' || isDone ? 'score-pop' : ''}" data-duel-score="${place}">${actual.evaluation.totalScore}</div>
-                <div class="cpod-name">${isDone ? escapeHtml(actual.entry.name) : isSpinning ? escapeHtml(shownTarget.entry.name) : '???'}</div>
-                <div class="cpod-dream">${isDone ? escapeHtml(actual.dreamName) : 'Sueño Secreto'}</div>
+                ${mediaHtml}
+                <div class="cpod-score ${ceremonyStage === 'duel_scores' || isDone ? 'score-pop' : ''}" data-duel-score="${place}">${lead.evaluation.totalScore}</div>
+                <div class="${isGroupTie && isDone ? 'tie-names-compact' : 'cpod-name'}">${nameHtml}</div>
+                <div class="cpod-dream">${dreamHtml}</div>
               `
           }
         </div>
@@ -1807,18 +1920,22 @@ function renderCeremonyScreen(): string {
   };
 
   const renderThirdCol = () => {
-    if (isTwo || !third) return '';
+    if (!plan.showThirdPedestal || !thirdLead) return '';
+    const isTie3 = thirdGroup.length > 1;
     return `
       <div class="cpod-col place-3 ${show3 ? '' : 'hidden-slot'}">
         <div class="cpod-card ${show3 ? 'revealed' : ''}">
           ${
             show3
               ? `
-                <div class="cpod-award-badge">${ICON_MEDAL_BRONZE}</div>
-                <div class="slot-window">${renderSlotMedia(third)}</div>
-                <div class="cpod-score score-pop">${third.evaluation.totalScore}</div>
-                <div class="cpod-name">${escapeHtml(third.entry.name)}</div>
-                <div class="cpod-dream">${escapeHtml(third.dreamName)}</div>
+                <div class="cpod-award-badge">
+                  ${ICON_MEDAL_BRONZE}
+                  ${isTie3 ? `<span class="pill pill-warn">Empate</span>` : ''}
+                </div>
+                ${isTie3 ? renderGroupMiniGrid(thirdGroup) : `<div class="slot-window">${renderSinglePortrait(thirdLead)}</div>`}
+                <div class="cpod-score score-pop">${thirdLead.evaluation.totalScore}</div>
+                <div class="${isTie3 ? 'tie-names-compact' : 'cpod-name'}">${escapeHtml(isTie3 ? thirdGroup.map((p) => p.entry.name).join(' · ') : thirdLead.entry.name)}</div>
+                <div class="cpod-dream">${isTie3 ? 'Empate absoluto' : escapeHtml(thirdLead.dreamName)}</div>
               `
               : `<div class="slot-window"><span class="slot-placeholder">?</span></div>
                  <div class="cpod-name">3.º puesto</div>`
@@ -1828,6 +1945,15 @@ function renderCeremonyScreen(): string {
       </div>
     `;
   };
+
+  const visiblePedestals =
+    1 + (plan.showSecondPedestal ? 1 : 0) + (plan.showThirdPedestal ? 1 : 0);
+  const podiumGridClass =
+    visiblePedestals === 1
+      ? 'one-pedestal'
+      : visiblePedestals === 2
+        ? 'two-players'
+        : '';
 
   return `
     <div class="ceremony-stage">
@@ -1849,9 +1975,9 @@ function renderCeremonyScreen(): string {
             <div class="podium-orbit-overlay">
               <div class="orbit-stage" style="width:220px;height:220px;">
                 <div class="orbit-ring"></div>
-                ${finalistsThree
+                ${podiumPlayers
                   .map((r, idx) => {
-                    const angle = Math.round((360 / finalistsThree.length) * idx);
+                    const angle = Math.round((360 / podiumPlayers.length) * idx);
                     return `
                       <div class="orbit-avatar-wrap" style="--start-angle:${angle}deg; --orbit-radius:74px;">
                         ${renderAvatarCircle(r)}
@@ -1865,9 +1991,9 @@ function renderCeremonyScreen(): string {
               : ''
           }
 
-          <div class="ceremony-podium ${isTwo ? 'two-players' : ''}">
-            ${renderDuelCol(2, second, slotIndex2)}
-            ${renderDuelCol(1, first, slotIndex1)}
+          <div class="ceremony-podium ${podiumGridClass}">
+            ${plan.showSecondPedestal ? renderDuelCol(2, secondGroup, slotIndex2) : ''}
+            ${renderDuelCol(1, firstGroup, slotIndex1)}
             ${renderThirdCol()}
           </div>
           <div class="podium-platform-base" aria-hidden="true"></div>
@@ -1906,99 +2032,109 @@ function renderBreakdownModal(): string {
   if (!breakdownModalPlayerId || !room || !gameData) return '';
   const ready = getReadyPlayers(room);
   const ranked = scoreAndRankPlayers(gameData, ready);
-  const r = ranked.find((x) => x.entry.id === breakdownModalPlayerId) ?? ranked[0];
-  if (!r) return '';
+  const selected = ranked.find((x) => x.entry.id === breakdownModalPlayerId) ?? ranked[0];
+  if (!selected) return '';
 
-  const ev = r.evaluation;
-  const safeMoves = toSafeArray<PensionMove>(r.entry.pensionMoves);
+  const matrix = buildBreakdownMatrix(ranked);
+  const rowIcons: Record<string, string> = {
+    base: ICON_ROW_BASE,
+    dream: ICON_ROW_DREAM,
+    hitos: ICON_ROW_HITOS,
+    bonus: ICON_ROW_BONUS,
+    sf: ICON_ROW_SF,
+    total: ICON_ROW_TOTAL,
+  };
+
+  const hitoNames = toSafeArray<string>(selected.entry.hitoIds)
+    .map((id) => gameData!.hitos.find((h) => h.id === id)?.name ?? id)
+    .filter(Boolean);
+
+  const safeMoves = toSafeArray<PensionMove>(selected.entry.pensionMoves);
   const pensionNote =
     safeMoves.length > 0
-      ? safeMoves
-          .map((m) => `${resourceFullName(m.from)} -> ${resourceFullName(m.to)}`)
-          .join(', ')
-      : null;
-
-  const eqNote = ev.lowestNormalKey ? ` (${resourceFullName(ev.lowestNormalKey)} x3)` : '';
+      ? `Plan pensiones: ${safeMoves.map((m) => `${resourceFullName(m.from)} -> ${resourceFullName(m.to)}`).join(', ')}`
+      : '';
 
   return `
     <div class="modal-backdrop" data-close-modal="1">
-      <div class="modal-box" role="dialog" aria-modal="true" aria-label="Desglose completo de puntuación">
+      <div class="modal-box matrix-modal" role="dialog" aria-modal="true" aria-label="Desglose comparativo completo">
         <div class="modal-head">
           <div>
-            <h3 class="panel-title" style="margin:0;">Desglose completo</h3>
-            <div style="font-size:12.5px;color:var(--text-muted);">Selecciona cualquier jugador para ver su cálculo exacto</div>
+            <h3 class="panel-title" style="margin:0;font-size:17px;">Desglose comparativo</h3>
+            <div style="font-size:11.5px;color:var(--text-muted);">Toca cualquier jugador para ver sus detalles abajo</div>
           </div>
           <button type="button" class="icon-btn" data-close-modal="1" aria-label="Cerrar">${ICON_CLOSE}</button>
         </div>
 
-        <div class="modal-tabs">
-          ${ranked
-            .map(
-              (p) => `
-              <button type="button" class="modal-tab-btn ${p.entry.id === r.entry.id ? 'active' : ''}" data-select-breakdown="${escapeHtml(p.entry.id)}">
-                ${p.rank}.º ${escapeHtml(p.entry.name)} (${p.evaluation.totalScore})
-              </button>
-            `,
-            )
-            .join('')}
+        <div class="matrix-table-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th></th>
+                ${ranked
+                  .map((p) => {
+                    const isSel = p.entry.id === selected.entry.id;
+                    const url = getPortraitUrl(p);
+                    return `
+                      <th>
+                        <button type="button" class="matrix-col-btn ${isSel ? 'selected' : ''}" data-select-breakdown="${escapeHtml(p.entry.id)}">
+                          ${
+                            url
+                              ? `<img class="matrix-col-avatar" src="${url}" alt="${escapeHtml(p.entry.name)}" />`
+                              : `<span class="matrix-col-avatar">${escapeHtml(p.entry.name.slice(0, 1).toUpperCase())}</span>`
+                          }
+                          <span class="matrix-col-name">${escapeHtml(p.entry.name)}</span>
+                          <span class="matrix-col-rank">${p.rank}.º</span>
+                        </button>
+                      </th>
+                    `;
+                  })
+                  .join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${matrix
+                .map(
+                  (row) => `
+                  <tr class="${row.key === 'total' ? 'matrix-row-total' : ''}">
+                    <td>
+                      <span class="matrix-row-label">${rowIcons[row.key] ?? ''} ${escapeHtml(row.label)}</span>
+                    </td>
+                    ${row.values
+                      .map((cell) => {
+                        const isSel = cell.playerId === selected.entry.id;
+                        return `
+                          <td class="matrix-cell ${isSel ? 'col-selected' : ''} ${cell.isLeader ? 'leader' : ''}" data-select-breakdown="${escapeHtml(cell.playerId)}">
+                            ${escapeHtml(cell.display)}
+                          </td>
+                        `;
+                      })
+                      .join('')}
+                  </tr>
+                `,
+                )
+                .join('')}
+            </tbody>
+          </table>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-          <div>
-            <strong>${escapeHtml(r.entry.name)}</strong>
-            <div style="font-size:12.5px;color:var(--text-muted);">${r.characterName ? `${escapeHtml(r.characterName)} · ` : ''}${escapeHtml(r.dreamName)}</div>
+        <div class="matrix-detail-footer">
+          <div class="matrix-detail-top">
+            <div>
+              <strong>${selected.rank}.º · ${escapeHtml(selected.entry.name)}</strong>
+              ${selected.characterName ? `<span style="color:var(--text-muted);"> (${escapeHtml(selected.characterName)})</span>` : ''}
+            </div>
+            <span class="pill pill-accent">${escapeHtml(selected.dreamName)}</span>
           </div>
-          ${r.tieBreakReason ? `<span class="pill pill-warn">${escapeHtml(r.tieBreakReason)}</span>` : ''}
+          <div class="matrix-detail-hitos">
+            Hitos (${hitoNames.length}): ${hitoNames.length > 0 ? escapeHtml(hitoNames.join(', ')) : 'Ninguno'}${pensionNote ? ` · ${escapeHtml(pensionNote)}` : ''}
+          </div>
+          ${
+            selected.tieBreakReason
+              ? `<div><span class="pill pill-warn">${escapeHtml(selected.tieBreakReason)}</span></div>`
+              : `<div style="color:var(--text-muted);">Recursos finales: Dinero ${selected.finalResources.D} · Tiempo Libre ${selected.finalResources.TL} · Salud Mental ${selected.finalResources.SM} · Salud Física ${selected.finalResources.SF}</div>`
+          }
         </div>
-
-        ${
-          pensionNote
-            ? `<div class="notice notice-ok" style="margin-bottom:10px;">
-                 Plan de pensiones privado: ${escapeHtml(pensionNote)}
-               </div>`
-            : ''
-        }
-
-        <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
-          Recursos finales: Dinero <strong>${r.finalResources.D}</strong> · Tiempo Libre <strong>${r.finalResources.TL}</strong> · Salud Mental <strong>${r.finalResources.SM}</strong> · Salud Física <strong>${r.finalResources.SF}</strong>
-        </div>
-
-        <table class="breakdown-table">
-          <tbody>
-            <tr>
-              <td>Recursos con multiplicador${escapeHtml(eqNote)}</td>
-              <td>${formatNumberEs(ev.resourceRawWeightedSum)}</td>
-            </tr>
-            <tr>
-              <td>Hitos de Vida (${ev.hitosCount} Hitos, base ${ev.hitosBasePoints})</td>
-              <td>${formatNumberEs(ev.hitosPointsFinal)}</td>
-            </tr>
-            ${
-              ev.hogarBonusPoints > 0
-                ? `<tr>
-                     <td>Extra Hitos Hogar (${ev.hogarHitosCount} x +2)</td>
-                     <td>+${ev.hogarBonusPoints}</td>
-                   </tr>`
-                : ''
-            }
-            <tr>
-              <td>Objetivo de Sueño Secreto</td>
-              <td>${ev.objectiveMet ? `+${ev.objectiveBonusPoints}` : '0'}</td>
-            </tr>
-            <tr>
-              <td>Penalización Salud Física (umbral ${ev.sfThreshold})</td>
-              <td>${ev.sfPenaltyFinal > 0 ? `-${ev.sfPenaltyFinal}` : '0'}</td>
-            </tr>
-            <tr>
-              <td>Subtotal exacto</td>
-              <td>${formatNumberEs(ev.totalExact)}</td>
-            </tr>
-            <tr class="breakdown-total">
-              <td>Total final (redondeo único)</td>
-              <td>${ev.totalScore} puntos</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </div>
   `;

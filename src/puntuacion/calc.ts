@@ -285,23 +285,139 @@ export function scoreAndRankPlayers(
   return ranked;
 }
 
+export interface OlympicRankGroup {
+  rank: number;
+  players: PlayerScoredResult[];
+  isTie: boolean;
+}
+
+export interface OlympicCeremonyPlan {
+  first: PlayerScoredResult[];
+  second: PlayerScoredResult[];
+  third: PlayerScoredResult[];
+  /** Grupos con puesto olímpico >= 4 ordenados de menor puesto numérico a mayor (4.º, 5.º, 6.º) */
+  outOfPodiumGroups: OlympicRankGroup[];
+  showSecondPedestal: boolean;
+  showThirdPedestal: boolean;
+  hasSharedVictory: boolean;
+}
+
 /**
- * Devuelve los jugadores fuera del podio (a partir del índice 3) con su puesto visible garantizado >= 4.
- * Respeta empates entre los puestos fuera del podio (ej. 4.º y 4.º), evitando que un empate
- * con el 3.º etiquete como "3.º" a quien aparece en la pantalla de Fuera del podio.
+ * Construye el plan olímpico real (1-2-2-4 / 1-1-3) para la ceremonia:
+ * - Empates absolutos (mismos puntos y mismos 3 criterios de desempate) comparten exactamente el mismo puesto.
+ * - Si empatan 2+ en 1.º, el escalón de plata (2.º) queda oculto; si empatan 3+ en 1.º, también el de bronce (3.º).
+ * - Si empatan 2+ en 2.º, comparten plata y el escalón de bronce (3.º) queda oculto.
+ * - Solo entran en "Fuera del podio" los jugadores con puesto olímpico real >= 4.
+ */
+export function buildOlympicCeremonyPlan(ranked: PlayerScoredResult[]): OlympicCeremonyPlan {
+  const first = ranked.filter((r) => r.rank === 1);
+  const second = ranked.filter((r) => r.rank === 2);
+  const third = ranked.filter((r) => r.rank === 3);
+
+  const outMap = new Map<number, PlayerScoredResult[]>();
+  for (const r of ranked) {
+    if (r.rank >= 4) {
+      const list = outMap.get(r.rank) ?? [];
+      list.push(r);
+      outMap.set(r.rank, list);
+    }
+  }
+  const outOfPodiumGroups: OlympicRankGroup[] = Array.from(outMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([rank, players]) => ({
+      rank,
+      players,
+      isTie: players.length > 1,
+    }));
+
+  const hasSharedVictory = first.length > 1;
+  const showSecondPedestal = second.length > 0;
+  const showThirdPedestal = third.length > 0;
+
+  return {
+    first,
+    second,
+    third,
+    outOfPodiumGroups,
+    showSecondPedestal,
+    showThirdPedestal,
+    hasSharedVictory,
+  };
+}
+
+/**
+ * Devuelve los jugadores fuera del podio (puesto olímpico real >= 4).
  */
 export function getOutOfPodiumEntries(
   ranked: PlayerScoredResult[],
 ): Array<{ result: PlayerScoredResult; displayRank: number }> {
-  const outside = ranked.slice(3);
-  return outside.map((res, offset) => {
-    const absPos = offset + 4;
-    const displayRank =
-      offset > 0 && isExactTie(outside[offset - 1], res)
-        ? Math.max(4, outside[offset - 1].rank)
-        : Math.max(4, res.rank === absPos ? res.rank : absPos);
-    return { result: res, displayRank };
-  });
+  return ranked
+    .filter((r) => r.rank >= 4)
+    .map((result) => ({ result, displayRank: result.rank }));
+}
+
+export interface BreakdownMatrixRow {
+  key: 'base' | 'dream' | 'hitos' | 'bonus' | 'sf' | 'total';
+  label: string;
+  values: Array<{ playerId: string; display: string; numeric: number; isLeader: boolean }>;
+}
+
+/**
+ * Genera las 6 filas comparativas del modal matricial de desglose (Base, Sueño, Hitos, Bonus, Salud F., TOTAL)
+ * resaltando en cada fila positiva al líder o líderes empatados.
+ */
+export function buildBreakdownMatrix(ranked: PlayerScoredResult[]): BreakdownMatrixRow[] {
+  const makeRow = (
+    key: BreakdownMatrixRow['key'],
+    label: string,
+    positiveHighlight: boolean,
+    extract: (r: PlayerScoredResult) => { numeric: number; display: string },
+  ): BreakdownMatrixRow => {
+    const raw = ranked.map((r) => ({ playerId: r.entry.id, ...extract(r) }));
+    const maxVal = raw.reduce((m, x) => Math.max(m, x.numeric), -Infinity);
+    return {
+      key,
+      label,
+      values: raw.map((x) => ({
+        ...x,
+        isLeader: positiveHighlight && maxVal > 0 && x.numeric === maxVal,
+      })),
+    };
+  };
+
+  return [
+    makeRow('base', 'Base', true, (r) => {
+      const baseRes =
+        r.finalResources.D + r.finalResources.TL + r.finalResources.SM + r.finalResources.SF;
+      return { numeric: baseRes, display: String(baseRes) };
+    }),
+    makeRow('dream', 'Sueño', true, (r) => {
+      const baseRes =
+        r.finalResources.D + r.finalResources.TL + r.finalResources.SM + r.finalResources.SF;
+      const dreamExtra =
+        Math.round((r.evaluation.resourceRawWeightedSum - baseRes + r.evaluation.hogarBonusPoints) * 2) / 2;
+      return {
+        numeric: dreamExtra,
+        display: dreamExtra > 0 ? `+${formatNumberEs(dreamExtra)}` : '0',
+      };
+    }),
+    makeRow('hitos', 'Hitos', true, (r) => ({
+      numeric: r.evaluation.hitosPointsFinal,
+      display: formatNumberEs(r.evaluation.hitosPointsFinal),
+    })),
+    makeRow('bonus', 'Bonus', true, (r) => {
+      const pts = r.evaluation.objectiveMet ? r.evaluation.objectiveBonusPoints : 0;
+      return { numeric: pts, display: pts > 0 ? `+${pts}` : '—' };
+    }),
+    makeRow('sf', 'Salud F.', false, (r) => {
+      const pen = r.evaluation.sfPenaltyFinal;
+      return { numeric: -pen, display: pen > 0 ? `-${pen}` : '0' };
+    }),
+    makeRow('total', 'TOTAL', true, (r) => ({
+      numeric: r.evaluation.totalScore,
+      display: String(r.evaluation.totalScore),
+    })),
+  ];
 }
 
 /**

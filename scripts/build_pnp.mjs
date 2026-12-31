@@ -1402,7 +1402,14 @@ function buildSfTrack() {
   `;
 }
 
+function loadBaseQrSvg() {
+  const qrPath = path.join(ROOT, 'qr_puntuacion_base.svg');
+  if (!fs.existsSync(qrPath)) return '';
+  return fs.readFileSync(qrPath, 'utf8');
+}
+
 function buildSinglePlayerCard() {
+  const qrSvg = loadBaseQrSvg();
   return `
     <article class="player-mat">
       <header class="mat-header">
@@ -1421,13 +1428,19 @@ function buildSinglePlayerCard() {
           ${buildSfTrack()}
           <div class="sf-note">Umbral de jubilación en 8: pierdes 1 punto por cada punto faltante. Al ganar Salud Física estando en 10, cada sobrante da +1 de Dinero, Tiempo Libre o Salud Mental.</div>
         </div>
-        <div class="mat-reference">
-          <div class="ref-title">Estructura de ronda y turno</div>
-          <div class="ref-cols">
-            <div><strong>1. Fase del Sistema:</strong> avanza la edad (en 30, 40, 50 y 60 años todos pierden 1 de Salud Física), revela Evento (Rondas 2 a 8) y cobra rentas de Pactos.</div>
-            <div><strong>2. Movimiento y Mercado:</strong> tira dos dados y avanza. Al pasar o caer en Mercado de Hitos compra hasta 2 Hitos (máximo 4 en total; 1 recurso menos en el primero si caes exacto).</div>
-            <div><strong>3. Casilla (o Plan B):</strong> resuelve la casilla o usa Plan B en casillas de intercambio: gana +1 del recurso de la casilla o roba 1 carta.</div>
-            <div><strong>4. Cartas y cierre:</strong> juega 1 carta, un Combo de 2 o 3 del mismo bloque, descarta 2 para robar 1 o pasa. Al cerrar roba 1 carta y ajusta a límite 5. Voltea boca abajo habilidades usadas hasta la siguiente ronda.</div>
+        <div class="mat-bottom-row">
+          <div class="mat-reference">
+            <div class="ref-title">Estructura de ronda y turno</div>
+            <div class="ref-cols">
+              <div><strong>1. Fase del Sistema:</strong> avanza la edad (en 30, 40, 50 y 60 años todos pierden 1 de Salud Física), revela Evento (Rondas 2 a 8) y cobra rentas de Pactos.</div>
+              <div><strong>2. Movimiento y Mercado:</strong> tira dos dados y avanza. Al pasar o caer en Mercado de Hitos compra hasta 2 Hitos (máximo 4 en total; 1 recurso menos en el primero si caes exacto).</div>
+              <div><strong>3. Casilla (o Plan B):</strong> resuelve la casilla o usa Plan B en casillas de intercambio: gana +1 del recurso de la casilla o roba 1 carta.</div>
+              <div><strong>4. Cartas y cierre:</strong> juega 1 carta, un Combo de 2 o 3 del mismo bloque, descarta 2 para robar 1 o pasa. Al cerrar roba 1 carta y ajusta a límite 5. Voltea boca abajo habilidades usadas hasta la siguiente ronda.</div>
+            </div>
+          </div>
+          <div class="mat-qr-card">
+            <div class="mat-qr-frame">${qrSvg}</div>
+            <div class="mat-qr-caption">Puntuación final</div>
           </div>
         </div>
       </div>
@@ -1608,16 +1621,57 @@ ${GOOGLE_FONTS_LINK}
     text-align: center;
     line-height: 1.2;
   }
-  .mat-reference {
+  .mat-bottom-row {
     flex: 1;
+    display: flex;
+    align-items: stretch;
+    gap: 2.5mm;
+    min-height: 0;
+  }
+  .mat-reference {
+    flex: 0 0 74%;
     background: #f3ede0;
     border: 0.42mm solid #c9c0b0;
     border-radius: 2.2mm;
-    padding: 2.2mm 3mm;
+    padding: 1.8mm 2.6mm;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 1.6mm;
+    gap: 1.2mm;
+  }
+  .mat-qr-card {
+    flex: 1;
+    background: #ffffff;
+    border: 0.42mm solid #c9c0b0;
+    border-radius: 2.2mm;
+    padding: 1.5mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8mm;
+  }
+  .mat-qr-frame {
+    width: 24mm;
+    height: 24mm;
+    background: #ffffff;
+    padding: 1mm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mat-qr-frame svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .mat-qr-caption {
+    font-family: 'Baloo 2', sans-serif;
+    font-size: 6.8pt;
+    font-weight: 800;
+    color: #26231f;
+    text-align: center;
+    line-height: 1;
   }
   .ref-title {
     font-family: 'Baloo 2', sans-serif;
@@ -1844,7 +1898,20 @@ async function main() {
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--allow-file-access-from-files'],
   });
 
+  const playerCardOnly = process.argv.includes('--player-card-only');
   try {
+    if (playerCardOnly) {
+      await renderAndAuditPdf(browser, {
+        name: '03_tarjeta_jugador_A4.pdf',
+        html: buildPlayerCardA4Html(),
+        pdfPath: path.join(OUT_DIR, '03_tarjeta_jugador_A4.pdf'),
+        width: '210mm',
+        height: '297mm',
+        expectedPages: 1,
+      });
+      return;
+    }
+
     if (!boardOnly) {
       await renderAndAuditPdf(browser, {
         name: '01_cartas_154_A4.pdf',
